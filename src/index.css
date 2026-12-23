@@ -494,6 +494,14 @@ html[data-theme='light'] input::placeholder,
 html[data-theme='light'] textarea::placeholder {
   color: rgba(11, 23, 54, 0.45) !important;
 }
+html[data-theme='light'] .cosmic-login-bg input::placeholder,
+html[data-theme='light'] .cosmic-login-bg textarea::placeholder {
+  color: rgba(224, 242, 254, 0.55) !important;
+}
+html[data-theme='light'] .cosmic-login-bg input,
+html[data-theme='light'] .cosmic-login-bg textarea {
+  color: #ffffff;
+}
 html[data-theme='light'] .ember-on-accent {
   color: #FFFFFF !important;
 }
