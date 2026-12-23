@@ -1,3 +1,4 @@
+import { registerPlugin } from '@capacitor/core';
 import { FirebaseApp, getApp, getApps, initializeApp } from 'firebase/app';
 import {
   Auth,
@@ -11,6 +12,7 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInAnonymously,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -18,10 +20,31 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { AuthUserSummary } from '../types/ember';
+import { isNativeApp } from './apiConfig';
 import {
   clearActiveBiometricSession,
   loadActiveBiometricSession,
 } from './biometrics';
+
+interface NativeGoogleAuthPluginInterface {
+  getConfiguration(options?: { serverClientId?: string }): Promise<{
+    configured: boolean;
+    source: 'js' | 'google_services' | 'none';
+  }>;
+  signIn(options?: { serverClientId?: string }): Promise<{
+    idToken: string;
+    email?: string;
+    displayName?: string;
+    photoUrl?: string;
+  }>;
+  signOut(): Promise<void>;
+}
+
+const NativeGoogleAuth = registerPlugin<NativeGoogleAuthPluginInterface>('NativeGoogleAuth');
+
+function readGoogleWebClientId(): string {
+  return (import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID || '').trim();
+}
 
 export interface FirebaseWebConfig {
   apiKey: string;
@@ -253,6 +276,24 @@ export async function loginWithGoogle(): Promise<AuthUserSummary> {
     throw new Error('Firebase is not configured yet.');
   }
 
+  if (isNativeApp()) {
+    try {
+      const nativeResult = await NativeGoogleAuth.signIn({
+        serverClientId: readGoogleWebClientId(),
+      });
+      if (!nativeResult?.idToken) {
+        throw new Error('Google did not return a valid ID token. Please try again.');
+      }
+      const credential = GoogleAuthProvider.credential(nativeResult.idToken);
+      const cred: UserCredential = await signInWithCredential(auth, credential);
+      const info = getAdditionalUserInfo(cred);
+      const isNew = Boolean(info?.isNewUser) || !getOnboardingRecord(cred.user.uid);
+      return mapFirebaseUser(cred.user, isNew);
+    } catch (err) {
+      throw new Error(mapFirebaseAuthError(err));
+    }
+  }
+
   const provider = new GoogleAuthProvider();
   provider.addScope('profile');
   provider.addScope('email');
@@ -324,6 +365,7 @@ export async function loginAsGuest(): Promise<AuthUserSummary> {
 }
 
 export async function checkGoogleRedirectResult(): Promise<AuthUserSummary | null> {
+  if (isNativeApp()) return null;
   const auth = getFirebaseAuthInstance();
   if (!auth) return null;
   try {
@@ -392,6 +434,9 @@ export async function signOutFirebase(): Promise<void> {
     localStorage.removeItem(GUEST_LS_KEY);
   } catch {
     // Ignore storage errors
+  }
+  if (isNativeApp()) {
+    await NativeGoogleAuth.signOut().catch(() => {});
   }
   const auth = getFirebaseAuthInstance();
   if (!auth) return;

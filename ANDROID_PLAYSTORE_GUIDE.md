@@ -3,14 +3,14 @@
 - **Package ID (Application ID)**: `in.loganathanm.ai`
 - **App Name**: `Loga ML Ai`
 - **Production Backend URL**: `https://ai.loganathanm.in` (configured in `src/lib/apiConfig.ts` and `VITE_API_BASE_URL`)
-- **Version**: `1.0.0` (`versionCode 1`)
+- **Version**: `1.0.1` (`versionCode 2`)
 
 ---
 
 ## 1. Output Files (in `release-output/`)
 After running the Android build:
-- **`LogaMLAi-v1.0.0-release.apk`** — signed APK for installing and testing directly on Android phones.
-- **`LogaMLAi-v1.0.0-release.aab`** — signed Android App Bundle required for uploading to **Google Play Console**.
+- **`LogaMLAi-v1.0.1-release.apk`** — signed APK for installing and testing directly on Android phones.
+- **`LogaMLAi-v1.0.1-release.aab`** — signed Android App Bundle required for uploading to **Google Play Console**.
 - **`playstore-icon-512.png`** — 512×512 PNG store listing icon for Google Play Console.
 
 ---
@@ -64,10 +64,21 @@ Set-Location android
 
 ---
 
-## 5. Google Play Console Checklist
+## 5. Enable Native Google Sign-In & Biometrics in Android APK
+- **Biometrics (Fingerprint / Face Unlock)**: Uses native Android `BiometricPrompt` (`NativeBiometricPlugin.java`). Works automatically on any Android phone that has Fingerprint or Face Unlock enabled in Phone Settings.
+- **Continue with Google**: Uses native Android **Credential Manager** (`NativeGoogleAuthPlugin.java`) so Google never blocks it inside a WebView. To activate it:
+  1. Open **Firebase Console → Project Settings → Your apps → Add app → Android**.
+  2. Enter Package name: `in.loganathanm.ai` and **SHA-1**: `14:39:54:60:CC:76:DB:11:2A:89:B9:1D:A9:35:26:1D:9F:F6:4D:47`.
+  3. Download **`google-services.json`** and save it to **`android/app/google-services.json`** *(OR copy the **Web client ID** `*.apps.googleusercontent.com` from Firebase Console → Authentication → Sign-in method → Google → Web SDK configuration and put `VITE_GOOGLE_WEB_CLIENT_ID=<id>` in `.env`)*.
+  4. Verify **Google** sign-in provider is **Enabled** in Firebase Console → Authentication → Sign-in method.
+  5. Rebuild the APK/AAB using section 4 above.
+
+---
+
+## 6. Google Play Console Checklist
 1. Create app in [Google Play Console](https://play.google.com/console) (`Loga ML Ai`, Package `in.loganathanm.ai`).
-2. Upload **`LogaMLAi-v1.0.0-release.aab`** to **Internal testing** first, then **Production**.
+2. Upload **`LogaMLAi-v1.0.1-release.aab`** to **Internal testing** first, then **Production**.
 3. Upload **`playstore-icon-512.png`** + feature graphic (`1024×500`) + phone screenshots.
-4. Provide a public **Privacy Policy URL** (e.g. `https://ai.loganathanm.in/privacy`) disclosing Microphone (`RECORD_AUDIO`), Approximate Location (weather), Notifications, and Firebase Auth.
+4. Provide a public **Privacy Policy URL** (e.g. `https://ai.loganathanm.in/privacy`) disclosing Microphone (`RECORD_AUDIO`), Approximate Location (weather), Notifications, Biometrics (`USE_BIOMETRIC`), and Firebase Auth.
 5. Complete **Data Safety**, **Content Rating**, and **Target Audience** forms.
-6. In **Firebase Console → Project Settings**, add an Android app with package `in.loganathanm.ai` and the **SHA-1** fingerprint above so Google Sign-In works smoothly.
+6. After uploading to Play Console, also copy the **App signing key certificate SHA-1** from Play Console → Setup → App signing and add it to your Firebase Android app (`in.loganathanm.ai`) so Play Store builds also support Google Sign-In.

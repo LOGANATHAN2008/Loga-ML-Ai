@@ -1,4 +1,41 @@
+import { registerPlugin } from '@capacitor/core';
 import { AuthUserSummary } from '../types/ember';
+import { isNativeApp } from './apiConfig';
+
+interface NativeBiometricPluginInterface {
+  isAvailable(): Promise<{
+    checked?: boolean;
+    available: boolean;
+    reason: 'ok' | 'insecure_context' | 'unsupported' | 'no_hardware';
+    hardwareLabel: string;
+    unavailableMessage: string;
+  }>;
+  authenticate(options?: {
+    title?: string;
+    subtitle?: string;
+    description?: string;
+    negativeButtonText?: string;
+  }): Promise<{
+    verified: boolean;
+    deviceLabel?: string;
+    enrolledAt?: number;
+  }>;
+  enroll(options?: {
+    title?: string;
+    subtitle?: string;
+    description?: string;
+    negativeButtonText?: string;
+  }): Promise<{
+    verified: boolean;
+    credentialIdB64Url: string;
+    publicKeySpkiB64?: string;
+    alg?: number;
+    deviceLabel?: string;
+    enrolledAt?: number;
+  }>;
+}
+
+const NativeBiometric = registerPlugin<NativeBiometricPluginInterface>('NativeBiometric');
 
 export interface BiometricSupportStatus {
   checked: boolean;
@@ -116,6 +153,27 @@ function generateChallenge(len = 32): Uint8Array {
  */
 export async function checkBiometricAvailability(): Promise<BiometricSupportStatus> {
   const hardwareLabel = detectDeviceBiometricLabel();
+
+  if (isNativeApp()) {
+    try {
+      const res = await NativeBiometric.isAvailable();
+      return {
+        checked: true,
+        available: Boolean(res.available),
+        reason: res.reason || (res.available ? 'ok' : 'unsupported'),
+        hardwareLabel: res.hardwareLabel || 'Android Biometrics',
+        unavailableMessage: res.unavailableMessage || '',
+      };
+    } catch {
+      return {
+        checked: true,
+        available: false,
+        reason: 'unsupported',
+        hardwareLabel: 'Android Biometrics',
+        unavailableMessage: 'Biometric authentication is unavailable on this device.',
+      };
+    }
+  }
 
   if (typeof window === 'undefined') {
     return {
@@ -348,6 +406,28 @@ function mapWebAuthnError(err: unknown): string {
  * authenticator to create a new platform passkey credential.
  */
 export async function enrollNewBiometricCredential(): Promise<PendingBiometricEnrollment> {
+  if (isNativeApp()) {
+    try {
+      const res = await NativeBiometric.enroll({
+        title: 'Setup Biometric',
+        subtitle: 'Scan your fingerprint or face to link Loga ML Ai',
+        negativeButtonText: 'Cancel',
+      });
+      if (!res?.credentialIdB64Url) {
+        throw new Error('No biometric credential was returned by Android.');
+      }
+      return {
+        credentialIdB64Url: res.credentialIdB64Url,
+        publicKeySpkiB64: res.publicKeySpkiB64,
+        alg: res.alg ?? -7,
+        deviceLabel: res.deviceLabel || 'Android Biometrics',
+        enrolledAt: res.enrolledAt || Date.now(),
+      };
+    } catch (err) {
+      throw new Error(mapWebAuthnError(err));
+    }
+  }
+
   const challenge = generateChallenge(32);
   const userHandle = generateChallenge(16);
   const rpId = getSafeRpId();
@@ -553,6 +633,30 @@ export async function authenticateWithBiometric(
     return { kind: 'new-fingerprint', pending };
   }
 
+  if (isNativeApp()) {
+    try {
+      const res = await NativeBiometric.authenticate({
+        title: 'Unlock Loga ML Ai',
+        subtitle: 'Verify your fingerprint or face to sign in',
+        negativeButtonText: 'Cancel',
+      });
+      if (!res?.verified) {
+        throw new Error('Biometric verification could not be completed.');
+      }
+      const matched = registered[0];
+      const now = Date.now();
+      const updated = registered.map((item) =>
+        item.credentialIdB64Url === matched.credentialIdB64Url
+          ? { ...item, lastUsedAt: now }
+          : item,
+      );
+      saveBiometricRegistry(updated);
+      return { kind: 'matched', record: { ...matched, lastUsedAt: now } };
+    } catch (err) {
+      throw new Error(mapWebAuthnError(err));
+    }
+  }
+
   const challenge = generateChallenge(32);
   const rpId = getSafeRpId();
 
@@ -657,6 +761,26 @@ export async function verifyAdminBiometric(allowedIds: string[] = []): Promise<s
 
   if (mergedIds.length === 0) {
     throw new Error('No Admin Biometric registered on this device yet. Sign in with your authorized Admin account first.');
+  }
+
+  if (isNativeApp()) {
+    try {
+      const res = await NativeBiometric.authenticate({
+        title: 'Admin Biometric Verification',
+        subtitle: 'Verify your fingerprint or face to unlock Admin Studio',
+        negativeButtonText: 'Cancel',
+      });
+      if (!res?.verified) {
+        throw new Error('Biometric verification failed.');
+      }
+      const serverAllowedSet = new Set(allowedIds);
+      const localMatchOnServer = localRecords.find((r) =>
+        serverAllowedSet.has(r.credentialIdB64Url),
+      );
+      return localMatchOnServer?.credentialIdB64Url || mergedIds[0];
+    } catch (err) {
+      throw new Error(mapWebAuthnError(err));
+    }
   }
 
   const challenge = generateChallenge(32);
