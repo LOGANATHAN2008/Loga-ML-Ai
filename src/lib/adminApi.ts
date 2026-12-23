@@ -7,6 +7,13 @@ import {
   SiteConfig,
 } from '../types/ember';
 import { apiUrl } from './apiConfig';
+import {
+  deleteUserFromFirestore,
+  fetchSiteConfigFromFirestore,
+  publishAppUpdateToFirestore,
+  publishSiteConfigToFirestore,
+  upsertUserToFirestore,
+} from './realtimeAdmin';
 
 const ADMIN_TOKEN_SS_KEY = 'ember_admin_session_token';
 
@@ -46,6 +53,10 @@ export function applySiteConfigToDocument(cfg: SiteConfig, activeTheme?: string)
 }
 
 export async function fetchPublicSiteConfig(): Promise<SiteConfig> {
+  const fsCfg = await fetchSiteConfigFromFirestore();
+  if (fsCfg) {
+    return { ...DEFAULT_SITE_CONFIG, ...fsCfg };
+  }
   const res = await fetch(apiUrl('/api/site-config'));
   if (!res.ok) return { ...DEFAULT_SITE_CONFIG };
   const data = (await res.json().catch(() => ({}))) as { siteConfig?: SiteConfig };
@@ -264,13 +275,14 @@ export async function saveAdminSiteConfig(
   if (!res.ok || !data.siteConfig) {
     throw new Error(data.error || 'Could not save site configuration.');
   }
+  void publishSiteConfigToFirestore(data.siteConfig);
   return data.siteConfig;
 }
 
 export async function saveAdminAppUpdate(
   token: string,
   patch: Partial<AppUpdateConfig>,
-): Promise<AppUpdateConfig> {
+): Promise<{ appUpdate: AppUpdateConfig; cloudSaved: boolean }> {
   const res = await fetch(apiUrl('/api/admin/app-update'), {
     method: 'PUT',
     headers: {
@@ -286,7 +298,8 @@ export async function saveAdminAppUpdate(
   if (!res.ok || !data.appUpdate) {
     throw new Error(data.error || 'Could not save app update settings.');
   }
-  return data.appUpdate;
+  const cloudSaved = await publishAppUpdateToFirestore(data.appUpdate);
+  return { appUpdate: data.appUpdate, cloudSaved };
 }
 
 export async function resetAdminSiteConfig(token: string): Promise<SiteConfig> {
@@ -363,6 +376,7 @@ export async function deleteAdminShare(token: string, shareId: string): Promise<
 }
 
 export async function deleteAdminUser(token: string, uid: string): Promise<void> {
+  void deleteUserFromFirestore(uid);
   const res = await fetch(apiUrl(`/api/admin/users/${encodeURIComponent(uid)}`), {
     method: 'DELETE',
     headers: { 'x-admin-token': token },
@@ -386,9 +400,13 @@ export async function syncUserDirectoryRecord(payload: {
   isLoginEvent?: boolean;
 }): Promise<void> {
   if (!payload.uid || payload.uid === 'anon') return;
-  await fetch(apiUrl('/api/users/sync'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }).catch(() => {});
+  // Write to both Firestore (persistent real-time across Vercel & APKs) and server API
+  await Promise.allSettled([
+    upsertUserToFirestore(payload),
+    fetch(apiUrl('/api/users/sync'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  ]);
 }

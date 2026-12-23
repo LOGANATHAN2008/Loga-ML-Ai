@@ -1,6 +1,7 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { AppUpdateConfig } from '../types/ember';
 import { apiUrl, isNativeApp } from './apiConfig';
+import { fetchAppUpdateFromFirestore } from './realtimeAdmin';
 
 export interface AppVersionInfo {
   versionName: string;
@@ -32,18 +33,18 @@ const NativeUpdater = registerPlugin<NativeUpdaterPluginInterface>('NativeUpdate
 const DISMISS_PREFIX = 'loga_update_dismissed_v1_';
 
 export async function getCurrentAppVersion(): Promise<AppVersionInfo> {
-  const webVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.4';
+  const webVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.6';
   if (!isNativeApp()) {
-    return { versionName: webVersion, versionCode: 5 };
+    return { versionName: webVersion, versionCode: 7 };
   }
   try {
     const info = await NativeUpdater.getAppVersion();
     return {
       versionName: info.versionName || webVersion,
-      versionCode: Number(info.versionCode) || 5,
+      versionCode: Number(info.versionCode) || 7,
     };
   } catch {
-    return { versionName: webVersion, versionCode: 5 };
+    return { versionName: webVersion, versionCode: 7 };
   }
 }
 
@@ -92,6 +93,16 @@ export async function fetchAvailableAppUpdate(options?: {
   ignoreDismiss?: boolean;
 }): Promise<{ update: AppUpdateConfig | null; current: AppVersionInfo; hasUpdate: boolean }> {
   const current = await getCurrentAppVersion();
+  // Try Firestore real-time config first (persists across Vercel cold starts), then server API
+  const fsUpdate = await fetchAppUpdateFromFirestore();
+  if (fsUpdate) {
+    const newer = isUpdateNewer(fsUpdate, current);
+    if (!newer) return { update: fsUpdate, current, hasUpdate: false };
+    if (!options?.ignoreDismiss && !fsUpdate.mandatory && isUpdateDismissedRecently(fsUpdate.versionName)) {
+      return { update: fsUpdate, current, hasUpdate: false };
+    }
+    return { update: fsUpdate, current, hasUpdate: true };
+  }
   try {
     const res = await fetch(apiUrl('/api/app-update'));
     if (!res.ok) return { update: null, current, hasUpdate: false };

@@ -915,3 +915,66 @@ html[data-reduce-motion='true'] .cosmic-stars,
 html[data-reduce-motion='true'] .cosmic-aura-ring {
   animation: none !important;
 }
+
+/* Dedicated Premium Dark Obsidian Admin Studio (immune to user app light-theme overrides) */
+html[data-admin-mode='true'],
+html[data-admin-mode='true'] body {
+  background-color: #040914 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-admin-mode='true'] .admin-dark-shell {
+  --ember-canvas-bg: #040914;
+  --ember-surface-bg: #091225;
+  --ember-surface-elevated: #0e1b35;
+  --ember-pill-bg: rgba(56, 189, 248, 0.12);
+  --ember-glass-bg: rgba(9, 18, 37, 0.92);
+  --ember-glass-border: rgba(148, 163, 184, 0.14);
+  --ember-text: #f1f5f9;
+  --ember-text-muted: rgba(203, 213, 225, 0.64);
+  --ember-orange: #38bdf8;
+  --ember-core: #2563eb;
+  color-scheme: dark;
+  background-color: #040914;
+  color: #f1f5f9;
+}
+
+html[data-theme='light'] .admin-dark-shell [class*="text-[#F7EFEA]"] {
+  color: #f8fafc !important;
+}
+html[data-theme='light'] .admin-dark-shell [class*="text-[#F7EFEA]/8"],
+html[data-theme='light'] .admin-dark-shell [class*="text-[#F7EFEA]/7"],
+html[data-theme='light'] .admin-dark-shell [class*="text-[#F7EFEA]/6"] {
+  color: rgba(226, 232, 240, 0.78) !important;
+}
+html[data-theme='light'] .admin-dark-shell [class*="text-[#F7EFEA]/5"],
+html[data-theme='light'] .admin-dark-shell [class*="text-[#F7EFEA]/4"],
+html[data-theme='light'] .admin-dark-shell [class*="text-[#F7EFEA]/3"] {
+  color: rgba(148, 163, 184, 0.72) !important;
+}
+html[data-theme='light'] .admin-dark-shell input::placeholder,
+html[data-theme='light'] .admin-dark-shell textarea::placeholder {
+  color: rgba(148, 163, 184, 0.55) !important;
+}
+html[data-theme='light'] .admin-dark-shell [class*="bg-black/"],
+html[data-theme='light'] .admin-dark-shell [class*="bg-[#070101]"],
+html[data-theme='light'] .admin-dark-shell [class*="bg-[#080101]"] {
+  background-color: rgba(5, 11, 24, 0.85) !important;
+}
+html[data-theme='light'] .admin-dark-shell [class*="bg-white/[0."] {
+  background-color: rgba(255, 255, 255, 0.045) !important;
+}
+html[data-theme='light'] .admin-dark-shell [class*="border-white/"] {
+  border-color: rgba(148, 163, 184, 0.14) !important;
+}
+html[data-theme='light'] .admin-dark-shell select option {
+  background-color: #091225;
+  color: #f8fafc;
+}
+
+.admin-panel-bg {
+  background:
+    radial-gradient(900px 480px at 85% -10%, rgba(14, 165, 233, 0.16) 0%, transparent 62%),
+    radial-gradient(760px 520px at -10% 100%, rgba(37, 99, 235, 0.14) 0%, transparent 65%),
+    linear-gradient(180deg, #040914 0%, #050c1b 52%, #030712 100%);
+}

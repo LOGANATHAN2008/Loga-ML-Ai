@@ -40,14 +40,14 @@ android {
         user {
             dimension "app"
             applicationId "in.loganathanm.ai"
-            versionCode 6
-            versionName "1.0.5"
+            versionCode 7
+            versionName "1.0.6"
         }
         admin {
             dimension "app"
             applicationId "in.loganathanm.admin"
-            versionCode 2
-            versionName "1.0.1"
+            versionCode 3
+            versionName "1.0.2"
             if (!hasAdminGoogleServices) {
                 resValue "string", "default_web_client_id", "256828175028-scultaugqfnlr9cp5hhh9t6ofkbd891r.apps.googleusercontent.com"
             }

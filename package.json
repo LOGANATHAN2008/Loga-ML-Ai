@@ -1,7 +1,7 @@
 {
   "name": "loga-ml-ai",
   "private": true,
-  "version": "1.0.4",
+  "version": "1.0.6",
   "type": "module",
   "scripts": {
     "dev": "concurrently -n API,WEB -c yellow,cyan \"tsx watch server/index.ts\" \"vite --port 5173\"",

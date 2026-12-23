@@ -11,6 +11,8 @@ import android.webkit.WebChromeClient;
 import androidx.activity.EdgeToEdge;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
 import java.util.ArrayList;
@@ -30,9 +32,32 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeFilesPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+        applyAdminSystemBarThemeIfNeeded();
 
         NativeLaunchPlugin.handleIntent(getIntent());
         requestRuntimePermissionsIfNeeded();
+    }
+
+    private void applyAdminSystemBarThemeIfNeeded() {
+        boolean isAdmin = getPackageName() != null && getPackageName().endsWith(".admin");
+        try {
+            int boolId = getResources().getIdentifier("is_admin_app", "bool", getPackageName());
+            if (boolId != 0) isAdmin = getResources().getBoolean(boolId);
+        } catch (Exception ignored) {
+            // Fallback to package suffix
+        }
+        if (isAdmin && getWindow() != null) {
+            getWindow().setStatusBarColor(android.graphics.Color.parseColor("#040914"));
+            getWindow().setNavigationBarColor(android.graphics.Color.parseColor("#040914"));
+            WindowInsetsControllerCompat ctrl = WindowCompat.getInsetsController(
+                getWindow(),
+                getWindow().getDecorView()
+            );
+            if (ctrl != null) {
+                ctrl.setAppearanceLightStatusBars(false);
+                ctrl.setAppearanceLightNavigationBars(false);
+            }
+        }
     }
 
     @Override

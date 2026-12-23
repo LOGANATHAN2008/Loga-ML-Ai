@@ -2,11 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   Bot,
   Check,
   CheckCircle2,
   Cpu,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -14,10 +16,12 @@ import {
   FileSpreadsheet,
   FileText,
   KeyRound,
+  LayoutDashboard,
   LayoutGrid,
   Loader2,
   Lock,
   LogOut,
+  Menu,
   Palette,
   Plus,
   RefreshCw,
@@ -30,6 +34,7 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import {
   AdminOverviewData,
@@ -69,9 +74,16 @@ import {
   formatProviderLabel,
   formatShortDate,
 } from '../lib/adminExports';
-import { MoltenBackground } from './MoltenBackground';
 import { SwitchToggle } from './SwitchToggle';
 import { AdminLoginScreen } from './AdminLoginScreen';
+import { UpdateModal } from './UpdateModal';
+import {
+  AdminActivityEntry,
+  logAdminActivity,
+  subscribeAdminActivityRealtime,
+  subscribeAdminUsersRealtime,
+  subscribeAppUpdateRealtime,
+} from '../lib/realtimeAdmin';
 
 interface AdminPanelProps {
   siteConfig: SiteConfig;
@@ -82,7 +94,16 @@ interface AdminPanelProps {
   onExitAdmin: () => void;
 }
 
-type AdminTab = 'api-key' | 'users' | 'brand' | 'theme' | 'ai' | 'templates' | 'security';
+type AdminTab =
+  | 'overview'
+  | 'users'
+  | 'updates'
+  | 'api-key'
+  | 'brand'
+  | 'theme'
+  | 'ai'
+  | 'templates'
+  | 'security';
 
 const TABS: Array<{
   id: AdminTab;
@@ -93,28 +114,44 @@ const TABS: Array<{
   badgeClass: string;
 }> = [
   {
-    id: 'api-key',
-    label: 'Default API Key',
-    hint: 'Shared key & model',
+    id: 'overview',
+    label: 'Overview',
+    hint: 'Live stats & activity',
     group: 'CORE',
-    icon: KeyRound,
-    badgeClass: 'bg-[#F07A00]/20 text-[#FFA347] ring-[#F07A00]/30',
+    icon: LayoutDashboard,
+    badgeClass: 'bg-sky-500/20 text-sky-300 ring-sky-400/30',
   },
   {
     id: 'users',
     label: 'All Users',
-    hint: 'Directory & exports',
+    hint: 'Real-time & exports',
     group: 'CORE',
     icon: Users,
     badgeClass: 'bg-cyan-500/20 text-cyan-300 ring-cyan-400/25',
   },
   {
+    id: 'updates',
+    label: 'Software Update',
+    hint: 'Push APK popups',
+    group: 'CORE',
+    icon: Download,
+    badgeClass: 'bg-indigo-500/20 text-indigo-300 ring-indigo-400/30',
+  },
+  {
+    id: 'api-key',
+    label: 'Default API Key',
+    hint: 'Shared key & model',
+    group: 'CORE',
+    icon: KeyRound,
+    badgeClass: 'bg-amber-500/20 text-amber-300 ring-amber-400/30',
+  },
+  {
     id: 'brand',
     label: 'Brand & Copy',
     hint: 'Name, logo & text',
-    group: 'CORE',
+    group: 'EXPERIENCE',
     icon: Sparkles,
-    badgeClass: 'bg-amber-500/20 text-amber-300 ring-amber-400/25',
+    badgeClass: 'bg-fuchsia-500/20 text-fuchsia-300 ring-fuchsia-400/25',
   },
   {
     id: 'theme',
@@ -122,7 +159,7 @@ const TABS: Array<{
     hint: 'Palette & bubbles',
     group: 'EXPERIENCE',
     icon: Palette,
-    badgeClass: 'bg-sky-500/20 text-sky-300 ring-sky-400/25',
+    badgeClass: 'bg-blue-500/20 text-blue-300 ring-blue-400/25',
   },
   {
     id: 'ai',
@@ -142,7 +179,7 @@ const TABS: Array<{
   },
   {
     id: 'security',
-    label: 'Features & Admin',
+    label: 'Security & Shares',
     hint: 'Toggles, shares & PIN',
     group: 'SECURITY',
     icon: Shield,
@@ -211,8 +248,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   });
   const [, setHasCustomPasscode] = useState(false);
 
-  const [tab, setTab] = useState<AdminTab>('api-key');
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
+  const [realtimeUsers, setRealtimeUsers] = useState<AdminUserRecord[]>([]);
+  const [realtimeLive, setRealtimeLive] = useState(false);
+  const [activityLog, setActivityLog] = useState<AdminActivityEntry[]>([]);
+  const [previewUpdateOpen, setPreviewUpdateOpen] = useState(false);
+  const [newHighlightText, setNewHighlightText] = useState('');
   const [draft, setDraft] = useState<SiteConfig>(siteConfig);
   const [savingConfig, setSavingConfig] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -232,20 +275,58 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [passBusy, setPassBusy] = useState(false);
   const [updateDraft, setUpdateDraft] = useState<AppUpdateConfig>({
     enabled: false,
-    versionName: '1.0.4',
-    versionCode: 5,
+    versionName: '1.0.7',
+    versionCode: 8,
     title: 'New Update',
-    notes: 'Cloud chat sync, direct share link opening, notification chat routing, and smoother performance.',
+    notes: 'Real-time cloud sync, direct share links, notification chat routing, and smoother performance.',
     highlights: [
       'Same chat history across website and Android app',
       'Shared links open directly inside Loga ML Ai',
       'Notification taps jump straight to that chat',
+      'Faster and smoother Android performance',
     ],
     apkUrl: '',
     mandatory: false,
     publishedAt: 0,
   });
   const [savingUpdate, setSavingUpdate] = useState(false);
+
+  // Force premium dark Admin theme attribute on <html> while Admin Studio is mounted
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-admin-mode', 'true');
+    return () => {
+      root.removeAttribute('data-admin-mode');
+    };
+  }, []);
+
+  // Subscribe to real-time Firestore users, updates, and activity feed after authentication
+  useEffect(() => {
+    if (!authenticated) return undefined;
+    const unsubUsers = subscribeAdminUsersRealtime(
+      (rows) => {
+        setRealtimeUsers(rows);
+        setRealtimeLive(true);
+      },
+      () => {
+        setRealtimeLive(false);
+      },
+    );
+    const unsubUpd = subscribeAppUpdateRealtime((remote) => {
+      if (remote) {
+        setUpdateDraft(remote);
+        setRealtimeLive(true);
+      }
+    });
+    const unsubAct = subscribeAdminActivityRealtime((entries) => {
+      setActivityLog(entries);
+    });
+    return () => {
+      unsubUsers();
+      unsubUpd();
+      unsubAct();
+    };
+  }, [authenticated]);
 
   // All Users directory filters & state
   const [userSearch, setUserSearch] = useState('');
@@ -339,6 +420,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setDraft(saved);
       onSiteConfigUpdated(saved);
       setOverview((prev) => (prev ? { ...prev, siteConfig: saved } : prev));
+      void logAdminActivity({
+        action: 'Updated Site Config',
+        detail: `${saved.appName} · Theme: ${saved.defaultTheme}`,
+        category: 'config',
+      });
       showToast(message);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to save settings.');
@@ -367,6 +453,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
       setNewApiKey('');
       await onDefaultKeyChanged();
+      void logAdminActivity({
+        action: 'Rotated Default API Key',
+        detail: `Provider: ${keyProvider.toUpperCase()}`,
+        category: 'key',
+      });
       showToast(`Default ${keyProvider.toUpperCase()} API key verified and activated!`);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Key verification failed.');
@@ -463,7 +554,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     }
   };
 
-  const allUsers = useMemo(() => overview?.users ?? [], [overview?.users]);
+  const allUsers = useMemo(() => {
+    const map = new Map<string, AdminUserRecord>();
+    for (const u of overview?.users ?? []) {
+      if (u?.uid) map.set(u.uid, u);
+    }
+    for (const u of realtimeUsers) {
+      if (!u?.uid) continue;
+      const prev = map.get(u.uid);
+      if (!prev || (u.lastActiveAt || 0) >= (prev.lastActiveAt || 0)) {
+        map.set(u.uid, u);
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => (b.lastActiveAt || b.lastLoginAt || 0) - (a.lastActiveAt || a.lastLoginAt || 0),
+    );
+  }, [overview?.users, realtimeUsers]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -518,9 +624,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   if (checkingAuth) {
     return (
-      <div className="relative flex min-h-dvh w-full items-center justify-center bg-[var(--ember-canvas-bg)]">
-        <MoltenBackground mode="home" theme={siteConfig.defaultTheme} />
-        <Loader2 className="relative z-10 h-7 w-7 animate-spin text-[var(--ember-orange)]" />
+      <div className="admin-dark-shell admin-panel-bg relative flex min-h-dvh w-full items-center justify-center">
+        <Loader2 className="relative z-10 h-7 w-7 animate-spin text-sky-400" />
       </div>
     );
   }
@@ -537,229 +642,777 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   }
 
   const keyStatus = overview?.defaultKeyStatus;
+  const activeTabMeta = TABS.find((t) => t.id === tab) ?? TABS[0];
+  const totalChats = allUsers.reduce((sum, u) => sum + (u.chatCount || 0), 0);
+  const totalMessages = allUsers.reduce((sum, u) => sum + (u.messageCount || 0), 0);
+  const signedInCount = allUsers.filter((u) => u.providerId !== 'anonymous').length;
+  const guestCount = allUsers.length - signedInCount;
+  const providerCounts: Array<{ label: string; count: number; color: string }> = [
+    {
+      label: 'Google',
+      count: allUsers.filter((u) => u.providerId === 'google.com').length,
+      color: 'from-sky-400 to-blue-500',
+    },
+    {
+      label: 'Email',
+      count: allUsers.filter((u) => u.providerId === 'password').length,
+      color: 'from-indigo-400 to-violet-500',
+    },
+    {
+      label: 'Biometric',
+      count: allUsers.filter((u) => u.providerId === 'biometric').length,
+      color: 'from-emerald-400 to-teal-500',
+    },
+    {
+      label: 'Guest',
+      count: guestCount,
+      color: 'from-amber-400 to-orange-500',
+    },
+  ];
+  const hasValidApkUrl = /^https:\/\/\S+/i.test((updateDraft.apkUrl || '').trim());
+  const updateReadyLive = Boolean(updateDraft.enabled && hasValidApkUrl && updateDraft.versionCode > 0);
 
-  return (
-    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-[var(--ember-canvas-bg)]">
-      <MoltenBackground mode="chat" theme={draft.defaultTheme} />
+  const selectTab = (next: AdminTab) => {
+    setTab(next);
+    setSidebarOpen(false);
+  };
 
-      {/* Frosted Theme-Aware Command Header */}
-      <header className="relative z-20 shrink-0 border-b border-[var(--ember-glass-border)] bg-[var(--ember-glass-bg)] backdrop-blur-2xl ember-shadow-soft">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-12 bottom-0 h-px bg-gradient-to-r from-transparent via-[var(--ember-orange)]/40 to-transparent"
-        />
-        <div className="mx-auto flex w-full max-w-[1220px] items-center justify-between gap-3 px-4 sm:px-6 pt-[calc(var(--safe-top)+12px)] pb-3.5">
-          <div className="flex min-w-0 items-center gap-3">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              aria-label="Back to App"
-              onClick={onExitAdmin}
-              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[var(--ember-glass-border)] bg-[var(--ember-pill-bg)] px-3.5 text-[12.5px] font-medium text-[var(--ember-text)] transition-colors hover:brightness-95"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span className="hidden sm:inline">App</span>
-            </motion.button>
-
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1 ring-2 ring-[var(--ember-orange)]/40 shadow-[0_4px_16px_rgba(37,99,235,0.22)]">
+  const renderSidebarInner = (isDrawer: boolean) => (
+    <div className="flex h-full flex-col justify-between gap-4">
+      <div className="space-y-4 overflow-y-auto no-scrollbar pr-0.5">
+        {/* Sidebar Brand Card (replaces top bar) */}
+        <div className="flex items-center justify-between gap-2.5 px-1 pt-0.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-sky-400/35 bg-[#0A1A38] p-1 shadow-[0_0_20px_rgba(56,189,248,0.24)]">
               <img
-                src={draft.logoUrl || '/loga-ml-mark.png'}
+                src={draft.logoUrl || '/loga-ml-mark-clear.png'}
                 alt={draft.appName}
                 className="h-full w-full object-contain"
               />
             </div>
-
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-[16px] sm:text-[18px] font-semibold tracking-[-0.02em] text-[var(--ember-text)]">
-                  {draft.appName}
-                </h1>
-                <span className="hidden sm:inline-flex items-center rounded-full border border-[var(--ember-orange)]/35 bg-[color-mix(in_srgb,var(--ember-orange)_12%,transparent)] px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ember-orange)]">
-                  Admin Studio
+              <h1 className="truncate text-[15px] font-bold tracking-[-0.02em] text-white">
+                {draft.appName}
+              </h1>
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    realtimeLive
+                      ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]'
+                      : 'bg-amber-400'
+                  }`}
+                />
+                <span className="truncate text-[10.5px] font-semibold uppercase tracking-[0.08em] text-sky-300">
+                  {realtimeLive ? 'Admin · Live' : 'Admin Studio'}
                 </span>
               </div>
-              <p className="truncate text-[11.5px] text-[var(--ember-text-muted)]">
-                Live Branding · Colors · Default API Key · Users &amp; Exports
-              </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <span
-              className={`hidden md:inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-medium ${
-                hasUnsavedDraft
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-600'
-                  : 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700'
-              }`}
+          {isDrawer && (
+            <button
+              type="button"
+              aria-label="Close sidebar"
+              onClick={() => setSidebarOpen(false)}
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 hover:text-white"
             >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  hasUnsavedDraft
-                    ? 'bg-amber-500 animate-pulse'
-                    : 'bg-emerald-500 shadow-[0_0_8px_#10b981]'
-                }`}
-              />
-              {hasUnsavedDraft ? 'Unsaved changes' : 'Live & Synced'}
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Navigation Groups */}
+        {(['CORE', 'EXPERIENCE', 'SECURITY'] as const).map((groupName) => (
+          <div key={groupName} className="space-y-1">
+            <p className="px-2.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+              {groupName}
+            </p>
+            {TABS.filter((t) => t.group === groupName).map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectTab(item.id)}
+                  className={`relative flex w-full items-center gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-all ${
+                    active
+                      ? 'text-white'
+                      : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-100'
+                  }`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId={isDrawer ? 'admin-drawer-nav' : 'admin-active-nav'}
+                      transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                      className="absolute inset-0 rounded-2xl border border-sky-400/35 bg-gradient-to-r from-sky-500/20 to-blue-600/12 shadow-[inset_0_1px_0_rgba(186,230,253,0.18)]"
+                    />
+                  )}
+                  <span
+                    className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${item.badgeClass}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <span className="relative z-10 min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-semibold leading-tight">
+                      {item.label}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[11px] text-slate-400">
+                      {item.hint}
+                    </span>
+                  </span>
+                  {item.id === 'users' && allUsers.length > 0 && (
+                    <span className="relative z-10 rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold text-cyan-300">
+                      {allUsers.length}
+                    </span>
+                  )}
+                  {item.id === 'updates' && updateReadyLive && (
+                    <span className="relative z-10 h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      {/* Sidebar Bottom Actions (Save, Open App, Status, Sign Out) */}
+      <div className="space-y-2.5 border-t border-white/[0.08] pt-3">
+        <button
+          type="button"
+          disabled={savingConfig}
+          onClick={() => void handleSaveConfig(draft)}
+          className={`flex min-h-[42px] w-full items-center justify-center gap-2 rounded-2xl px-4 text-[13px] font-semibold transition-all disabled:opacity-55 ${
+            hasUnsavedDraft
+              ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-[0_8px_22px_rgba(14,165,233,0.38)] hover:brightness-110'
+              : 'border border-sky-400/25 bg-sky-500/12 text-sky-200 hover:bg-sky-500/20'
+          }`}
+        >
+          {savingConfig ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          <span>{hasUnsavedDraft ? 'Save Changes' : 'All Changes Saved'}</span>
+        </button>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setSidebarOpen(false);
+              onExitAdmin();
+            }}
+            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-2.5 text-[12px] font-medium text-slate-200 hover:bg-white/[0.08]"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 text-sky-300" />
+            <span>Open App</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleLogoutAdmin()}
+            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border border-rose-400/25 bg-rose-500/12 px-2.5 text-[12px] font-medium text-rose-300 hover:bg-rose-500/22"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Lock</span>
+          </button>
+        </div>
+
+        <div className="rounded-xl border border-white/[0.07] bg-[#040914]/80 px-3 py-2 text-[11px]">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-300">
+              <Activity className={`h-3 w-3 ${realtimeLive ? 'text-emerald-400' : 'text-amber-400'}`} />
+              {realtimeLive ? 'Realtime Cloud' : 'Server Sync'}
             </span>
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.96 }}
-              disabled={savingConfig}
-              onClick={() => void handleSaveConfig(draft)}
-              className="ember-on-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold text-white shadow-[0_6px_22px_rgba(37,99,235,0.3)] transition-brightness hover:brightness-110 disabled:opacity-60"
-              style={{
-                background:
-                  'linear-gradient(135deg, var(--ember-orange, #2563EB) 0%, var(--ember-core, #0EA5E9) 100%)',
-              }}
-            >
-              {savingConfig ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4" />
-              )}
-              <span>
-                Save<span className="hidden sm:inline"> Changes</span>
-              </span>
-            </motion.button>
-
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              aria-label="Lock Admin Session"
-              title="Lock Admin Session"
-              onClick={() => void handleLogoutAdmin()}
-              className="flex h-10 w-10 items-center justify-center rounded-full border border-rose-500/25 bg-rose-500/10 text-rose-600 transition-colors hover:bg-rose-500/20"
-            >
-              <LogOut className="h-4 w-4" />
-            </motion.button>
+            <span className="font-semibold text-emerald-300">
+              {overview ? `${Math.max(1, Math.round(overview.serverUptimeSec / 60))}m` : 'Live'}
+            </span>
           </div>
         </div>
-      </header>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="admin-dark-shell admin-panel-bg relative flex h-dvh w-full overflow-hidden">
+      {/* NO Bulky Top Bar — Minimal Floating Mobile Sidebar Trigger + Toast */}
+      <button
+        type="button"
+        aria-label="Open admin sidebar"
+        onClick={() => setSidebarOpen(true)}
+        className="fixed left-4 top-[calc(var(--safe-top)+12px)] z-30 inline-flex h-11 items-center gap-2 rounded-2xl border border-sky-400/28 bg-[#091225]/92 px-3.5 text-[13px] font-semibold text-white shadow-[0_10px_28px_rgba(2,6,23,0.65)] lg:hidden"
+      >
+        <Menu className="h-4.5 w-4.5 text-sky-300" />
+        <span className="truncate max-w-[140px]">{activeTabMeta.label}</span>
+        <span
+          className={`h-2 w-2 rounded-full ${
+            realtimeLive ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400'
+          }`}
+        />
+      </button>
+
+      {/* Mobile Slide-In Dark Sidebar Drawer */}
+      <AnimatePresence>
+        {sidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onClick={() => setSidebarOpen(false)}
+            className="fixed inset-0 z-50 bg-black/70 lg:hidden"
+          >
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              onClick={(e) => e.stopPropagation()}
+              className="h-full w-[286px] max-w-[84vw] border-r border-sky-400/20 bg-[#060E20] p-4 pt-[calc(var(--safe-top)+16px)] pb-[calc(var(--safe-bottom)+16px)] shadow-[16px_0_48px_rgba(0,0,0,0.75)]"
+            >
+              {renderSidebarInner(true)}
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating Toast & Error Notifications */}
-      {(toastMsg || errorBanner) && (
-        <div className="relative z-20 mx-auto w-full max-w-[1220px] px-4 sm:px-6 pt-3">
-          {toastMsg && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-center gap-2 rounded-2xl border border-emerald-400/35 bg-emerald-950/75 px-4 py-2.5 text-[13px] font-medium text-emerald-200 shadow-lg backdrop-blur-xl"
+      <div className="pointer-events-none fixed right-4 top-[calc(var(--safe-top)+12px)] z-40 flex max-w-[calc(100vw-32px)] flex-col items-end gap-2">
+        {toastMsg && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-emerald-400/35 bg-[#052e23]/95 px-4 py-2.5 text-[12.5px] font-semibold text-emerald-200 shadow-xl"
+          >
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{toastMsg}</span>
+          </motion.div>
+        )}
+        {errorBanner && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            role="alert"
+            className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-rose-400/40 bg-[#2E0A12]/95 px-4 py-2.5 text-[12.5px] text-rose-200 shadow-xl"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>{errorBanner}</span>
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              className="ml-1 text-rose-300/70 hover:text-white"
+              aria-label="Dismiss error"
             >
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span>{toastMsg}</span>
-            </motion.div>
-          )}
-          {errorBanner && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              role="alert"
-              className="mt-1 rounded-2xl border border-[#FF7B54]/40 bg-[#2C0802]/90 px-4 py-2.5 text-[13px] text-[#FFB89F] shadow-lg backdrop-blur-xl"
-            >
-              {errorBanner}
-            </motion.div>
-          )}
-        </div>
-      )}
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </motion.div>
+        )}
+      </div>
 
-      {/* Main Content Layout: Desktop Frosted Sidebar Card + Mobile Pill Bar + Glass Workspace */}
-      <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-[1220px] flex-1 flex-col lg:flex-row gap-4 sm:gap-5 px-4 sm:px-6 py-4">
-        {/* Mobile Horizontal Pills */}
-        <nav className="no-scrollbar flex lg:hidden shrink-0 gap-1.5 overflow-x-auto pb-1">
-          {TABS.map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`flex min-h-[42px] shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[12.5px] font-medium transition-all ${
-                  active
-                    ? 'border-[var(--ember-orange)] bg-[color-mix(in_srgb,var(--ember-orange)_16%,transparent)] text-[var(--ember-text)] shadow-sm'
-                    : 'border-[var(--ember-glass-border)] bg-[var(--ember-surface-bg)] text-[var(--ember-text-muted)] hover:brightness-95'
-                }`}
-              >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[var(--ember-orange)]' : 'text-[var(--ember-text-muted)]'}`} />
-                <span className="whitespace-nowrap">{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Desktop Frosted Left Navigation Rail */}
-        <aside className="hidden lg:flex w-[268px] shrink-0 flex-col justify-between rounded-[26px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-bg)] p-3 backdrop-blur-2xl ember-shadow-deep">
-          <div className="space-y-4 overflow-y-auto no-scrollbar pr-0.5">
-            {(['CORE', 'EXPERIENCE', 'SECURITY'] as const).map((groupName) => (
-              <div key={groupName} className="space-y-1">
-                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#F7EFEA]/40">
-                  {groupName}
-                </p>
-                {TABS.filter((t) => t.group === groupName).map((item) => {
-                  const Icon = item.icon;
-                  const active = tab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setTab(item.id)}
-                      className={`relative flex w-full items-center gap-3 rounded-2xl px-2.5 py-2.5 text-left transition-colors ${
-                        active ? 'text-[var(--ember-text)]' : 'text-[var(--ember-text-muted)] hover:bg-white/[0.04] hover:text-[var(--ember-text)]'
-                      }`}
-                    >
-                      {active && (
-                        <motion.span
-                          layoutId="admin-active-nav"
-                          transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-                          className="absolute inset-0 rounded-2xl border border-[var(--ember-orange)]/45 bg-[color-mix(in_srgb,var(--ember-orange)_12%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-                        />
-                      )}
-                      <span
-                        className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ring-1 ${item.badgeClass}`}
-                      >
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="relative z-10 min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold leading-tight">
-                          {item.label}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-[#F7EFEA]/48">
-                          {item.hint}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
-
-          {/* Runtime System Health Mini Footer */}
-          <div className="mt-3 rounded-2xl border border-white/[0.08] bg-black/45 p-3">
-            <div className="flex items-center justify-between text-[11.5px]">
-              <span className="inline-flex items-center gap-1.5 font-medium text-[#F7EFEA]/80">
-                <Activity className="h-3.5 w-3.5 text-emerald-400" />
-                Runtime Status
-              </span>
-              <span className="font-semibold text-emerald-300">Online</span>
-            </div>
-            <div className="mt-2 flex items-center justify-between text-[11px] text-[#F7EFEA]/50">
-              <span>Users: {allUsers.length} · Shares: {overview?.shares.length ?? 0}</span>
-              <span>
-                Uptime: {overview ? `${Math.max(1, Math.round(overview.serverUptimeSec / 60))}m` : '—'}
-              </span>
-            </div>
-          </div>
+      {/* Main Layout: Full-Height Dark Sidebar (lg+) + Spacious Obsidian Workspace */}
+      <div className="relative z-10 flex h-full w-full min-w-0 flex-1 gap-4 p-0 lg:p-4">
+        {/* Desktop Fixed Premium Dark Sidebar */}
+        <aside className="hidden lg:flex w-[276px] shrink-0 flex-col rounded-[26px] border border-sky-400/18 bg-[#081124]/94 p-4 shadow-[0_24px_64px_rgba(2,6,23,0.72)]">
+          {renderSidebarInner(false)}
         </aside>
 
-        {/* Right Liquid-Glass Workspace Panel */}
-        <div className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto rounded-[28px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-bg)] p-5 pb-[calc(var(--safe-bottom)+24px)] sm:p-7 backdrop-blur-2xl ember-shadow-deep">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-[var(--ember-orange)]/45 to-transparent"
-          />
+        {/* Right Full-Height Dark Command Workspace */}
+        <main className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto px-4 pt-[calc(var(--safe-top)+68px)] pb-[calc(var(--safe-bottom)+92px)] lg:rounded-[28px] lg:border lg:border-white/[0.08] lg:bg-[#081124]/82 lg:p-7 lg:pt-7 lg:pb-10 lg:shadow-[0_24px_64px_rgba(2,6,23,0.72)]">
           <AnimatePresence mode="wait">
+          {/* TAB 0: OVERVIEW DASHBOARD (Real-Time) */}
+          {tab === 'overview' && (
+            <motion.div
+              key="admin-tab-overview"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: EASE_STUDIO }}
+              className="space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-[24px] font-bold tracking-[-0.025em] text-white">
+                    Command Center
+                  </h2>
+                  <p className="mt-0.5 text-[13px] text-slate-400">
+                    Real-time overview of {draft.appName} users, chats, API keys, and updates.
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold ${
+                    realtimeLive
+                      ? 'border-emerald-400/35 bg-emerald-500/12 text-emerald-300'
+                      : 'border-amber-400/35 bg-amber-500/12 text-amber-200'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      realtimeLive
+                        ? 'bg-emerald-400 animate-pulse shadow-[0_0_8px_#34d399]'
+                        : 'bg-amber-400'
+                    }`}
+                  />
+                  {realtimeLive ? 'Firestore Live' : 'Server Snapshot'}
+                </span>
+              </div>
+
+              {/* KPI Grid */}
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-[22px] border border-sky-400/20 bg-gradient-to-br from-[#0C1D3D] to-[#081226] p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-sky-300/80">
+                    Total Users
+                  </p>
+                  <p className="mt-1.5 text-[28px] font-bold text-white tabular-nums">
+                    {allUsers.length}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-400">
+                    {signedInCount} verified · {guestCount} guest
+                  </p>
+                </div>
+
+                <div className="rounded-[22px] border border-cyan-400/20 bg-gradient-to-br from-[#0A2033] to-[#081226] p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-cyan-300/80">
+                    Chats &amp; Msgs
+                  </p>
+                  <p className="mt-1.5 text-[28px] font-bold text-white tabular-nums">
+                    {totalMessages}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-400">
+                    Across {totalChats} conversations
+                  </p>
+                </div>
+
+                <div className="rounded-[22px] border border-indigo-400/20 bg-gradient-to-br from-[#13193F] to-[#081226] p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-indigo-300/80">
+                    App Update
+                  </p>
+                  <p className="mt-1.5 text-[20px] font-bold text-white truncate">
+                    {updateReadyLive ? `v${updateDraft.versionName}` : 'Not Live'}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-400">
+                    {updateReadyLive ? 'Popup active for APK' : 'Add URL to publish'}
+                  </p>
+                </div>
+
+                <div className="rounded-[22px] border border-emerald-400/20 bg-gradient-to-br from-[#092329] to-[#081226] p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-emerald-300/80">
+                    Shared Links
+                  </p>
+                  <p className="mt-1.5 text-[28px] font-bold text-white tabular-nums">
+                    {overview?.shares.length ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[11.5px] text-slate-400">
+                    {keyStatus?.enabled ? `${keyStatus.provider?.toUpperCase()} Key Live` : 'BYOK Only'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Quick Actions */}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <button
+                  type="button"
+                  onClick={() => selectTab('updates')}
+                  className="flex flex-col items-start gap-2 rounded-[20px] border border-indigo-400/25 bg-indigo-500/12 p-3.5 text-left transition-colors hover:bg-indigo-500/20"
+                >
+                  <Download className="h-5 w-5 text-indigo-300" />
+                  <span className="text-[13px] font-semibold text-white">Push Update</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab('users')}
+                  className="flex flex-col items-start gap-2 rounded-[20px] border border-cyan-400/25 bg-cyan-500/12 p-3.5 text-left transition-colors hover:bg-cyan-500/20"
+                >
+                  <Users className="h-5 w-5 text-cyan-300" />
+                  <span className="text-[13px] font-semibold text-white">View Users</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => selectTab('api-key')}
+                  className="flex flex-col items-start gap-2 rounded-[20px] border border-amber-400/25 bg-amber-500/12 p-3.5 text-left transition-colors hover:bg-amber-500/20"
+                >
+                  <KeyRound className="h-5 w-5 text-amber-300" />
+                  <span className="text-[13px] font-semibold text-white">API Key</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportUsersToPdf(allUsers, draft.appName);
+                    showToast('Exported users PDF');
+                  }}
+                  className="flex flex-col items-start gap-2 rounded-[20px] border border-rose-400/25 bg-rose-500/12 p-3.5 text-left transition-colors hover:bg-rose-500/20"
+                >
+                  <FileDown className="h-5 w-5 text-rose-300" />
+                  <span className="text-[13px] font-semibold text-white">Export PDF</span>
+                </button>
+              </div>
+
+              {/* Provider Breakdown & Activity Feed */}
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className="rounded-[24px] border border-white/[0.08] bg-[#0B162E]/90 p-5 space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[15px] font-semibold text-white">Sign-In Breakdown</h3>
+                    <span className="text-[11.5px] text-slate-400">{allUsers.length} total</span>
+                  </div>
+                  <div className="space-y-3">
+                    {providerCounts.map((p) => {
+                      const pct = allUsers.length > 0 ? Math.round((p.count / allUsers.length) * 100) : 0;
+                      return (
+                        <div key={p.label} className="space-y-1">
+                          <div className="flex justify-between text-[12.5px]">
+                            <span className="text-slate-300">{p.label}</span>
+                            <span className="font-semibold text-white tabular-nums">
+                              {p.count} ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                            <div
+                              className={`h-full rounded-full bg-gradient-to-r ${p.color} transition-all duration-300`}
+                              style={{ width: `${Math.max(p.count > 0 ? 6 : 0, pct)}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-[24px] border border-white/[0.08] bg-[#0B162E]/90 p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[15px] font-semibold text-white">Recent Activity</h3>
+                    <Activity className="h-4 w-4 text-sky-400" />
+                  </div>
+                  {activityLog.length === 0 ? (
+                    <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 text-[12.5px] text-slate-400">
+                      Actions like publishing updates, rotating keys, and saving themes will stream here live.
+                    </div>
+                  ) : (
+                    <div className="max-h-[210px] space-y-2 overflow-y-auto no-scrollbar">
+                      {activityLog.slice(0, 8).map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="flex items-start justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[12.5px] font-semibold text-white">
+                              {ev.action}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-400">{ev.detail}</p>
+                          </div>
+                          <span className="shrink-0 text-[10.5px] text-slate-500 whitespace-nowrap">
+                            {formatShortDate(ev.createdAt)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Latest Users Preview */}
+              <div className="rounded-[24px] border border-white/[0.08] bg-[#0B162E]/90 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[15px] font-semibold text-white">Recently Active Users</h3>
+                  <button
+                    type="button"
+                    onClick={() => selectTab('users')}
+                    className="text-[12px] font-semibold text-sky-400 hover:text-sky-300"
+                  >
+                    See all →
+                  </button>
+                </div>
+                {allUsers.length === 0 ? (
+                  <p className="text-[12.5px] text-slate-400">
+                    Waiting for users to sign in. Once Firestore rules are enabled, every user appears here in real time.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {allUsers.slice(0, 5).map((u) => (
+                      <div
+                        key={u.uid}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-semibold text-white">
+                            {u.fullName || 'User'}
+                          </p>
+                          <p className="truncate text-[11.5px] text-slate-400">
+                            {u.email || 'Guest session'}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="rounded-full bg-sky-500/18 px-2.5 py-0.5 text-[10.5px] font-semibold text-sky-300">
+                            {formatProviderLabel(u.providerId)}
+                          </span>
+                          <span className="hidden sm:inline text-[11px] text-slate-500">
+                            {u.messageCount || 0} msgs
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+
+          {/* TAB: SOFTWARE UPDATE PUBLISHER (Dedicated & Real-Time) */}
+          {tab === 'updates' && (
+            <motion.div
+              key="admin-tab-updates"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: EASE_STUDIO }}
+              className="space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+                <div>
+                  <h2 className="text-[22px] font-bold tracking-[-0.02em] text-white">
+                    Software Update Publisher
+                  </h2>
+                  <p className="mt-1 text-[13px] text-slate-400">
+                    Push the &ldquo;Software Update&rdquo; download &amp; install popup live to all installed Android apps.
+                  </p>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold ${
+                    updateReadyLive
+                      ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300'
+                      : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      updateReadyLive ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                    }`}
+                  />
+                  {updateReadyLive ? `Live · v${updateDraft.versionName}` : 'Incomplete / Off'}
+                </span>
+              </div>
+
+              {/* Pre-flight Diagnostic Checklist (explains clearly why popup might not trigger) */}
+              <div className="rounded-[22px] border border-sky-400/20 bg-[#0B162E]/90 p-4 space-y-2">
+                <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-sky-300">
+                  Popup Readiness Check
+                </p>
+                <div className="grid gap-2 sm:grid-cols-3 text-[12.5px]">
+                  <div className="flex items-center gap-2">
+                    {updateDraft.enabled ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 text-amber-400" />
+                    )}
+                    <span className={updateDraft.enabled ? 'text-emerald-200' : 'text-amber-200'}>
+                      Toggle Enabled
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {hasValidApkUrl ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 text-rose-400" />
+                    )}
+                    <span className={hasValidApkUrl ? 'text-emerald-200' : 'text-rose-200'}>
+                      {hasValidApkUrl ? 'HTTPS APK URL set' : 'APK URL missing!'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {updateDraft.versionCode > 7 ? (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 text-amber-400" />
+                    )}
+                    <span
+                      className={updateDraft.versionCode > 7 ? 'text-emerald-200' : 'text-amber-200'}
+                    >
+                      Version Code &gt; 7 (current APK)
+                    </span>
+                  </div>
+                </div>
+                {!hasValidApkUrl && (
+                  <p className="pt-1 text-[11.5px] text-slate-400">
+                    Tip: Upload your newest `.apk` to <strong className="text-slate-200">GitHub Releases</strong> and paste its direct `.apk` HTTPS link below.
+                  </p>
+                )}
+              </div>
+
+              {/* Editor Form */}
+              <div className="rounded-[24px] border border-white/[0.08] bg-[#0B162E]/90 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-[14.5px] font-semibold text-white">Enable Update Popup</p>
+                    <p className="text-[12px] text-slate-400">
+                      Instantly notifies open User APKs via real-time cloud sync.
+                    </p>
+                  </div>
+                  <SwitchToggle
+                    checked={updateDraft.enabled}
+                    ariaLabel="Enable Software Update popup"
+                    onChange={(enabled) => setUpdateDraft((u) => ({ ...u, enabled }))}
+                  />
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <FieldInput
+                    label="Version Name"
+                    value={updateDraft.versionName}
+                    onChange={(v) => setUpdateDraft((u) => ({ ...u, versionName: v }))}
+                  />
+                  <FieldInput
+                    label="Version Code"
+                    value={String(updateDraft.versionCode)}
+                    onChange={(v) =>
+                      setUpdateDraft((u) => ({
+                        ...u,
+                        versionCode: Math.max(1, Number.parseInt(v, 10) || 1),
+                      }))
+                    }
+                  />
+                  <FieldInput
+                    label="Headline"
+                    value={updateDraft.title}
+                    onChange={(v) => setUpdateDraft((u) => ({ ...u, title: v }))}
+                  />
+                </div>
+
+                <FieldInput
+                  label="APK Direct Download URL (https://...)"
+                  value={updateDraft.apkUrl}
+                  onChange={(v) => setUpdateDraft((u) => ({ ...u, apkUrl: v }))}
+                />
+
+                <div>
+                  <label className="block text-[12px] font-medium text-slate-300">
+                    Release Notes
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={updateDraft.notes}
+                    onChange={(e) => setUpdateDraft((u) => ({ ...u, notes: e.target.value }))}
+                    className="mt-1.5 w-full rounded-xl border border-white/[0.12] bg-[#040914] px-3.5 py-2.5 text-[13px] text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+
+                {/* Highlights Editor */}
+                <div className="space-y-2">
+                  <label className="block text-[12px] font-medium text-slate-300">
+                    What&apos;s New Bullet Highlights
+                  </label>
+                  <div className="space-y-1.5">
+                    {(updateDraft.highlights || []).map((h, i) => (
+                      <div
+                        key={`${h}-${i}`}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#040914] px-3 py-2 text-[12.5px] text-slate-200"
+                      >
+                        <span className="truncate">{h}</span>
+                        <button
+                          type="button"
+                          aria-label="Remove highlight"
+                          onClick={() =>
+                            setUpdateDraft((u) => ({
+                              ...u,
+                              highlights: (u.highlights || []).filter((_, idx) => idx !== i),
+                            }))
+                          }
+                          className="text-rose-400 hover:text-rose-300"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newHighlightText}
+                      onChange={(e) => setNewHighlightText(e.target.value)}
+                      placeholder="Add highlight bullet…"
+                      className="min-h-[40px] flex-1 rounded-xl border border-white/[0.12] bg-[#040914] px-3 text-[12.5px] text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const clean = newHighlightText.trim();
+                        if (!clean) return;
+                        setUpdateDraft((u) => ({
+                          ...u,
+                          highlights: [...(u.highlights || []), clean].slice(0, 6),
+                        }));
+                        setNewHighlightText('');
+                      }}
+                      className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-sky-400/30 bg-sky-500/15 px-3.5 text-[12.5px] font-semibold text-sky-200 hover:bg-sky-500/25"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>Add</span>
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={updateDraft.mandatory}
+                    onChange={(e) =>
+                      setUpdateDraft((u) => ({ ...u, mandatory: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-sky-400"
+                  />
+                  <span>Mandatory update (hide Remind Me Later)</span>
+                </label>
+
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={savingUpdate}
+                    onClick={async () => {
+                      setSavingUpdate(true);
+                      setErrorBanner(null);
+                      try {
+                        const { appUpdate: saved, cloudSaved } = await saveAdminAppUpdate(
+                          token,
+                          updateDraft,
+                        );
+                        setUpdateDraft(saved);
+                        void logAdminActivity({
+                          action: saved.enabled
+                            ? `Published Update v${saved.versionName}`
+                            : 'Paused Update Popup',
+                          detail: saved.apkUrl || 'No APK URL configured',
+                          category: 'update',
+                        });
+                        showToast(
+                          cloudSaved
+                            ? `Update v${saved.versionName} pushed live!`
+                            : `Update v${saved.versionName} saved (enable Firestore rules for permanent sync)`,
+                        );
+                      } catch (err) {
+                        setErrorBanner(
+                          err instanceof Error ? err.message : 'Failed to publish update.',
+                        );
+                      } finally {
+                        setSavingUpdate(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 px-5 text-[13px] font-semibold text-white shadow-[0_8px_24px_rgba(14,165,233,0.35)] hover:brightness-110 disabled:opacity-50"
+                  >
+                    {savingUpdate ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    <span>{savingUpdate ? 'Publishing…' : 'Publish Update Live'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setPreviewUpdateOpen(true)}
+                    className="inline-flex min-h-[42px] items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.06] px-4 text-[13px] font-semibold text-slate-100 hover:bg-white/[0.12]"
+                  >
+                    <Eye className="h-4 w-4 text-sky-300" />
+                    <span>Preview Popup</span>
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+
           {/* TAB 1B: ALL USERS & EXPORTS */}
           {tab === 'users' && (
             <motion.div
@@ -773,16 +1426,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {/* Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
                 <div>
-                  <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-[#F7EFEA]">
+                  <h2 className="text-[22px] font-bold tracking-[-0.02em] text-white">
                     All Registered Users
                   </h2>
-                  <p className="mt-1 text-[13px] text-[#F7EFEA]/60">
-                    View all accounts &amp; guests synced with {draft.appName}, and download reports in PDF, Excel (.xlsx), or Word (.doc).
+                  <p className="mt-1 text-[13px] text-slate-400">
+                    Real-time directory synced with {draft.appName}, with PDF, Excel (.xlsx), and Word (.doc) exports.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-500/30 bg-blue-500/12 px-3 py-1 text-[12px] font-semibold text-blue-600">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/30 bg-sky-500/15 px-3 py-1 text-[12px] font-semibold text-sky-300">
                     <Users className="h-3.5 w-3.5" />
                     <span>{allUsers.length} User{allUsers.length === 1 ? '' : 's'}</span>
                   </span>
@@ -790,7 +1443,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     type="button"
                     onClick={() => void handleRefreshUsers()}
                     disabled={usersRefreshing}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--ember-glass-border)] bg-[var(--ember-pill-bg)] px-3 text-[12px] font-medium text-[var(--ember-text)] hover:brightness-95 disabled:opacity-50"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.05] px-3 text-[12px] font-medium text-slate-200 hover:bg-white/[0.1] disabled:opacity-50"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${usersRefreshing ? 'animate-spin' : ''}`} />
                     <span>Refresh</span>
@@ -800,33 +1453,33 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
               {/* KPI Cards */}
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-[18px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-elevated)] p-3.5">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ember-text-muted)]">
+                <div className="rounded-[18px] border border-white/[0.09] bg-[#0B162E] p-3.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">
                     Total Users
                   </p>
-                  <p className="mt-1 text-[22px] font-bold text-[var(--ember-text)]">{allUsers.length}</p>
+                  <p className="mt-1 text-[22px] font-bold text-white">{allUsers.length}</p>
                 </div>
-                <div className="rounded-[18px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-elevated)] p-3.5">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ember-text-muted)]">
+                <div className="rounded-[18px] border border-sky-400/20 bg-[#0B162E] p-3.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">
                     Signed-In
                   </p>
-                  <p className="mt-1 text-[22px] font-bold text-blue-600">
+                  <p className="mt-1 text-[22px] font-bold text-sky-400">
                     {allUsers.filter((u) => u.providerId !== 'anonymous').length}
                   </p>
                 </div>
-                <div className="rounded-[18px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-elevated)] p-3.5">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ember-text-muted)]">
+                <div className="rounded-[18px] border border-amber-400/20 bg-[#0B162E] p-3.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">
                     Guests
                   </p>
-                  <p className="mt-1 text-[22px] font-bold text-amber-600">
+                  <p className="mt-1 text-[22px] font-bold text-amber-400">
                     {allUsers.filter((u) => u.providerId === 'anonymous').length}
                   </p>
                 </div>
-                <div className="rounded-[18px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-elevated)] p-3.5">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[var(--ember-text-muted)]">
+                <div className="rounded-[18px] border border-emerald-400/20 bg-[#0B162E] p-3.5">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-slate-400">
                     Total Messages
                   </p>
-                  <p className="mt-1 text-[22px] font-bold text-emerald-600">
+                  <p className="mt-1 text-[22px] font-bold text-emerald-400">
                     {allUsers.reduce((sum, u) => sum + (u.messageCount || 0), 0)}
                   </p>
                 </div>
@@ -969,7 +1622,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               {u.age ?? '—'}
                             </td>
                             <td className="px-3.5 py-3">
-                              <span className="inline-flex items-center rounded-full border border-blue-500/30 bg-blue-500/12 px-2.5 py-0.5 text-[11px] font-semibold text-blue-600">
+                              <span className="inline-flex items-center rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-300">
                                 {formatProviderLabel(u.providerId)}
                               </span>
                             </td>
@@ -1013,7 +1666,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            <span className="rounded-full border border-blue-500/30 bg-blue-500/12 px-2.5 py-0.5 text-[10.5px] font-semibold text-blue-600">
+                            <span className="rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-sky-300">
                               {formatProviderLabel(u.providerId)}
                             </span>
                             <button
@@ -1995,103 +2648,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 )}
               </div>
 
-              {/* App Software Update Publisher */}
-              <div className="rounded-[22px] border border-sky-400/25 bg-black/40 p-4 space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-[14.5px] font-semibold text-[#F7EFEA]">
-                      In-App Software Update Popup
-                    </h3>
-                    <p className="text-[12px] text-[#F7EFEA]/55">
-                      Show the &ldquo;Software Update&rdquo; download &amp; install popup inside the Android app.
-                    </p>
-                  </div>
-                  <SwitchToggle
-                    checked={updateDraft.enabled}
-                    ariaLabel="Enable Software Update popup"
-                    onChange={(enabled) => setUpdateDraft((u) => ({ ...u, enabled }))}
-                  />
-                </div>
-
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  <FieldInput
-                    label="Version Name"
-                    value={updateDraft.versionName}
-                    onChange={(v) => setUpdateDraft((u) => ({ ...u, versionName: v }))}
-                  />
-                  <FieldInput
-                    label="Version Code"
-                    value={String(updateDraft.versionCode)}
-                    onChange={(v) =>
-                      setUpdateDraft((u) => ({
-                        ...u,
-                        versionCode: Math.max(1, Number.parseInt(v, 10) || 1),
-                      }))
-                    }
-                  />
-                  <FieldInput
-                    label="Headline"
-                    value={updateDraft.title}
-                    onChange={(v) => setUpdateDraft((u) => ({ ...u, title: v }))}
-                  />
-                </div>
-
-                <FieldInput
-                  label="APK Direct Download URL (https://...)"
-                  value={updateDraft.apkUrl}
-                  onChange={(v) => setUpdateDraft((u) => ({ ...u, apkUrl: v }))}
-                />
-
-                <div>
-                  <label className="block text-[12px] font-medium text-[#F7EFEA]/75">
-                    Release Notes
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={updateDraft.notes}
-                    onChange={(e) => setUpdateDraft((u) => ({ ...u, notes: e.target.value }))}
-                    className="mt-1.5 w-full rounded-xl border border-white/[0.12] bg-black/55 px-3.5 py-2.5 text-[13px] text-[#F7EFEA] focus:border-[#F07A00] focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[#F7EFEA]/80">
-                    <input
-                      type="checkbox"
-                      checked={updateDraft.mandatory}
-                      onChange={(e) =>
-                        setUpdateDraft((u) => ({ ...u, mandatory: e.target.checked }))
-                      }
-                      className="h-4 w-4 accent-[#F07A00]"
-                    />
-                    <span>Mandatory update (hide Remind Me Later)</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    disabled={savingUpdate}
-                    onClick={async () => {
-                      setSavingUpdate(true);
-                      try {
-                        const saved = await saveAdminAppUpdate(token, updateDraft);
-                        setUpdateDraft(saved);
-                        showToast(`Software Update v${saved.versionName} saved`);
-                      } catch (err) {
-                        setErrorBanner(
-                          err instanceof Error ? err.message : 'Failed to save update.',
-                        );
-                      } finally {
-                        setSavingUpdate(false);
-                      }
-                    }}
-                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0284C7] to-[#2563EB] px-4 text-[12.5px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    <span>{savingUpdate ? 'Saving…' : 'Publish Update'}</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Change Admin Passcode */}
               <form
                 onSubmit={handleChangePasscode}
@@ -2139,8 +2695,42 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </motion.div>
           )}
           </AnimatePresence>
-        </div>
+        </main>
       </div>
+
+      {/* Floating Unsaved Changes Action Pill (appears only when edited) */}
+      <AnimatePresence>
+        {hasUnsavedDraft && (
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            transition={{ duration: 0.2 }}
+            className="fixed bottom-[calc(var(--safe-bottom)+14px)] left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border border-sky-400/35 bg-[#09152E]/96 py-1.5 pl-4 pr-1.5 shadow-[0_14px_38px_rgba(2,6,23,0.85)]"
+          >
+            <span className="text-[12.5px] font-medium text-sky-100 whitespace-nowrap">
+              Unsaved changes
+            </span>
+            <button
+              type="button"
+              disabled={savingConfig}
+              onClick={() => void handleSaveConfig(draft)}
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-gradient-to-r from-sky-500 to-blue-600 px-4 text-[12.5px] font-semibold text-white hover:brightness-110 disabled:opacity-55"
+            >
+              {savingConfig ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              <span>Save</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Live Preview of User Software Update Popup */}
+      <UpdateModal
+        open={previewUpdateOpen}
+        update={{ ...updateDraft, enabled: true }}
+        currentVersion="1.0.6"
+        onRemindLater={() => setPreviewUpdateOpen(false)}
+      />
     </div>
   );
 };

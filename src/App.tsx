@@ -31,7 +31,14 @@ import {
 import {
   dismissUpdateForLater,
   fetchAvailableAppUpdate,
+  getCurrentAppVersion,
+  isUpdateDismissedRecently,
+  isUpdateNewer,
 } from './lib/appUpdater';
+import {
+  subscribeAppUpdateRealtime,
+  subscribeSiteConfigRealtime,
+} from './lib/realtimeAdmin';
 import { createOrUpdateShare, deleteShareLink } from './lib/shareApi';
 import {
   applySiteConfigToDocument,
@@ -1059,7 +1066,7 @@ export function App() {
     };
   }, []);
 
-  // Check for Software Update on startup (user app only)
+  // Check for Software Update on startup AND subscribe in real time via Firestore (user app only)
   useEffect(() => {
     if (isStandaloneAdminApp || !appModeReady) return;
     let active = true;
@@ -1071,8 +1078,36 @@ export function App() {
         setUpdateModalOpen(true);
       }
     });
+
+    // Live listener: pop up Software Update immediately whenever Admin publishes a newer version
+    const unsubUpdate = subscribeAppUpdateRealtime((remoteUpdate) => {
+      if (!active || !remoteUpdate) return;
+      void getCurrentAppVersion().then((current) => {
+        if (!active) return;
+        setInstalledVersionName(current.versionName);
+        if (isUpdateNewer(remoteUpdate, current)) {
+          if (remoteUpdate.mandatory || !isUpdateDismissedRecently(remoteUpdate.versionName)) {
+            setAvailableUpdate(remoteUpdate);
+            setUpdateModalOpen(true);
+          }
+        }
+      });
+    });
+
+    // Live listener: apply branding / headline / announcement / maintenance updates immediately
+    const unsubConfig = subscribeSiteConfigRealtime((remoteCfg) => {
+      if (!active) return;
+      setSiteConfig((prev) => {
+        const merged = { ...prev, ...remoteCfg };
+        applySiteConfigToDocument(merged);
+        return merged;
+      });
+    });
+
     return () => {
       active = false;
+      unsubUpdate();
+      unsubConfig();
     };
   }, [appModeReady, isStandaloneAdminApp]);
 

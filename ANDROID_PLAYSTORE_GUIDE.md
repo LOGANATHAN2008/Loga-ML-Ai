@@ -3,14 +3,14 @@
 - **Package ID (Application ID)**: `in.loganathanm.ai`
 - **App Name**: `Loga ML Ai`
 - **Production Backend URL**: `https://ai.loganathanm.in` (configured in `src/lib/apiConfig.ts` and `VITE_API_BASE_URL`)
-- **Version**: `1.0.5` (`versionCode 6`)
+- **Version**: `1.0.6` (`versionCode 7`)
 
 ---
 
 ## 1. Output Files (in `release-output/`)
 After running the Android build:
-- **`LogaMLAi-v1.0.5-release.apk`** — signed APK for installing and testing directly on Android phones.
-- **`LogaMLAi-v1.0.5-release.aab`** — signed Android App Bundle required for uploading to **Google Play Console**.
+- **`LogaMLAi-v1.0.6-release.apk`** — signed APK for installing and testing directly on Android phones.
+- **`LogaMLAi-v1.0.6-release.aab`** — signed Android App Bundle required for uploading to **Google Play Console**.
 - **`playstore-icon-512.png`** — 512×512 PNG store listing icon for Google Play Console.
 
 ---
@@ -79,8 +79,8 @@ Set-Location android
 A separate installable Admin APK is built via the `admin` Gradle flavor so it installs side-by-side with **Loga ML Ai** without touching the user app:
 - **Package ID**: `in.loganathanm.admin`
 - **App Name**: `Loga ML Admin`
-- **Version**: `1.0.1` (`versionCode 2`)
-- **Outputs**: `release-output/LogaMLAdmin-v1.0.1-release.apk`, `release-output/LogaMLAdmin-v1.0.1-release.aab`, `release-output/playstore-admin-icon-512.png`
+- **Version**: `1.0.2` (`versionCode 3`)
+- **Outputs**: `release-output/LogaMLAdmin-v1.0.2-release.apk`, `release-output/LogaMLAdmin-v1.0.2-release.aab`, `release-output/playstore-admin-icon-512.png`
 - **Rebuild**:
   ```powershell
   .\gradlew.bat assembleAdminRelease bundleAdminRelease
@@ -91,7 +91,7 @@ A separate installable Admin APK is built via the `admin` Gradle flavor so it in
 
 ## 7. Google Play Console Checklist
 1. Create app in [Google Play Console](https://play.google.com/console) (`Loga ML Ai`, Package `in.loganathanm.ai`).
-2. Upload **`LogaMLAi-v1.0.5-release.aab`** to **Internal testing** first, then **Production**.
+2. Upload **`LogaMLAi-v1.0.6-release.aab`** to **Internal testing** first, then **Production**.
 3. Upload **`playstore-icon-512.png`** + feature graphic (`1024×500`) + phone screenshots.
 4. Provide a public **Privacy Policy URL** (e.g. `https://ai.loganathanm.in/privacy`) disclosing Microphone (`RECORD_AUDIO`), Approximate Location (weather), Notifications, Biometrics (`USE_BIOMETRIC`), and Firebase Auth.
 5. Complete **Data Safety**, **Content Rating**, and **Target Audience** forms.
