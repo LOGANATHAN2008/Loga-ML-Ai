@@ -3002,16 +3002,32 @@ function formatLockWarningMessage(remainingSeconds: number): string {
     .padStart(2, '0')} (5 minutes).`;
 }
 
-const ADMIN_ALLOWED_EMAIL = (process.env.ADMIN_EMAIL || 'support.loga@gmail.com')
-  .trim()
+function cleanEnvVal(raw: string | undefined, fallback: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return fallback;
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).trim() || fallback;
+  }
+  return trimmed;
+}
+
+const ADMIN_ALLOWED_EMAIL = cleanEnvVal(process.env.ADMIN_EMAIL, 'support.loga@gmail.com')
   .toLowerCase();
-const ADMIN_ALLOWED_PASSWORD = (process.env.ADMIN_PASSWORD || 'Loga@2008').trim();
-const ADMIN_DEFAULT_SECURE_PIN = (
-  process.env.ADMIN_SECURE_PIN ||
-  process.env.ADMIN_PASSCODE ||
-  '1453'
-).trim();
-const FIREBASE_PROJECT_ID = (process.env.VITE_FIREBASE_PROJECT_ID || 'loga-ml-ai').trim();
+const ADMIN_ALLOWED_PASSWORD = cleanEnvVal(process.env.ADMIN_PASSWORD, 'Loga@2008');
+const ADMIN_DEFAULT_SECURE_PIN = cleanEnvVal(
+  process.env.ADMIN_SECURE_PIN || process.env.ADMIN_PASSCODE,
+  '1453',
+);
+const FIREBASE_PROJECT_ID = cleanEnvVal(process.env.VITE_FIREBASE_PROJECT_ID, 'loga-ml-ai');
+const ADMIN_TOKEN_SECRET = crypto
+  .createHash('sha256')
+  .update(
+    `${process.env.ADMIN_TOKEN_SECRET || ''}:${ADMIN_ALLOWED_EMAIL}:${ADMIN_ALLOWED_PASSWORD}:${ADMIN_DEFAULT_SECURE_PIN}`,
+  )
+  .digest();
 
 function hashPasscode(passcode: string, salt: string): string {
   return crypto.scryptSync(passcode, salt, 32).toString('hex');
@@ -3101,51 +3117,87 @@ interface AdminAuthStage {
 }
 const adminAuthStages = new Map<string, AdminAuthStage>();
 
+function signAdminTokenPayload(payload: object): string {
+  const data = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', ADMIN_TOKEN_SECRET).update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyAdminTokenPayload<T>(token?: string | null): T | null {
+  const t = (token || '').trim();
+  const parts = t.split('.');
+  if (parts.length !== 2) return null;
+  const [data, sig] = parts;
+  const expected = crypto.createHmac('sha256', ADMIN_TOKEN_SECRET).update(data).digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expected);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    return JSON.parse(Buffer.from(data, 'base64url').toString('utf8')) as T;
+  } catch {
+    return null;
+  }
+}
+
 function issueAdminStageToken(
   email: string,
   method: AdminAuthStage['method'],
   biometricVerified = false,
 ): string {
-  const stageToken = crypto.randomBytes(24).toString('hex');
-  adminAuthStages.set(stageToken, {
+  const payload: AdminAuthStage & { k: 'stage' } = {
+    k: 'stage',
     email,
     method,
     biometricVerified,
     expiresAt: Date.now() + 10 * 60 * 1000,
-  });
+  };
+  const stageToken = signAdminTokenPayload(payload);
+  adminAuthStages.set(stageToken, payload);
   return stageToken;
 }
 
 function getValidStage(stageToken?: string | null): AdminAuthStage | null {
   const t = (stageToken || '').trim();
   if (!t) return null;
-  const st = adminAuthStages.get(t);
-  if (!st) return null;
-  if (Date.now() > st.expiresAt) {
-    adminAuthStages.delete(t);
+  const cached = adminAuthStages.get(t);
+  if (cached) {
+    if (Date.now() > cached.expiresAt) {
+      adminAuthStages.delete(t);
+      return null;
+    }
+    return cached;
+  }
+  const verified = verifyAdminTokenPayload<AdminAuthStage & { k?: string }>(t);
+  if (!verified || verified.k !== 'stage' || !verified.expiresAt || Date.now() > verified.expiresAt) {
     return null;
   }
-  return st;
+  return verified;
 }
 
 const adminSessions = new Map<string, number>();
 
 function issueAdminToken(): string {
-  const token = crypto.randomBytes(24).toString('hex');
-  adminSessions.set(token, Date.now() + 24 * 60 * 60 * 1000);
+  const exp = Date.now() + 24 * 60 * 60 * 1000;
+  const token = signAdminTokenPayload({ k: 'session', exp });
+  adminSessions.set(token, exp);
   return token;
 }
 
 function isAdminTokenValid(token?: string | null): boolean {
   const t = (token || '').trim();
   if (!t) return false;
-  const exp = adminSessions.get(t);
-  if (!exp) return false;
-  if (Date.now() > exp) {
-    adminSessions.delete(t);
-    return false;
+  const cachedExp = adminSessions.get(t);
+  if (cachedExp) {
+    if (Date.now() > cachedExp) {
+      adminSessions.delete(t);
+      return false;
+    }
+    return true;
   }
-  return true;
+  const verified = verifyAdminTokenPayload<{ k?: string; exp?: number }>(t);
+  return Boolean(verified && verified.k === 'session' && verified.exp && Date.now() <= verified.exp);
 }
 
 function maskKeyForAdmin(key?: string): string {
