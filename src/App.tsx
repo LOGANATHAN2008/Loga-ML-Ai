@@ -23,6 +23,8 @@ import {
 } from './lib/cloudSync';
 import {
   consumePendingNativeLaunch,
+  getNativeAppInfo,
+  openUserApp,
   subscribeNativeLaunch,
   type NativeLaunchAction,
 } from './lib/nativeLaunch';
@@ -159,6 +161,8 @@ export function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
     parseAdminRouteFromLocation(),
   );
+  const [isStandaloneAdminApp, setIsStandaloneAdminApp] = useState(false);
+  const [appModeReady, setAppModeReady] = useState<boolean>(() => !isNativeApp());
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>({
     state: 'idle',
     backend: 'none',
@@ -1035,8 +1039,29 @@ export function App() {
     return () => unsub();
   }, []);
 
-  // Check for Software Update on startup
+  // Check whether this APK is the standalone Loga ML Admin app (in.loganathanm.admin)
   useEffect(() => {
+    if (!isNativeApp()) {
+      setAppModeReady(true);
+      return;
+    }
+    let active = true;
+    void getNativeAppInfo().then((info) => {
+      if (!active) return;
+      if (info.isAdminApp) {
+        setIsStandaloneAdminApp(true);
+        setIsAdminRoute(true);
+      }
+      setAppModeReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Check for Software Update on startup (user app only)
+  useEffect(() => {
+    if (isStandaloneAdminApp || !appModeReady) return;
     let active = true;
     void fetchAvailableAppUpdate().then((res) => {
       if (!active) return;
@@ -1049,7 +1074,7 @@ export function App() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [appModeReady, isStandaloneAdminApp]);
 
   const handleCheckForUpdates = useCallback(async () => {
     const res = await fetchAvailableAppUpdate({ ignoreDismiss: true });
@@ -1867,7 +1892,15 @@ export function App() {
     await persistThread(updated);
   }, [persistThread, shareTargetThread]);
 
-  if (isAdminRoute) {
+  if (!appModeReady) {
+    return (
+      <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
+        <div className="relative flex min-h-dvh w-full items-center justify-center bg-[#06122B]" />
+      </MotionConfig>
+    );
+  }
+
+  if (isAdminRoute || isStandaloneAdminApp) {
     return (
       <MotionConfig reducedMotion={settings.reduceMotion ? 'always' : 'user'}>
         <AdminPanel
@@ -1878,8 +1911,20 @@ export function App() {
             applySiteConfigToDocument(next);
           }}
           onDefaultKeyChanged={refreshServerDefaultModels}
-          onOpenSharePreview={(id) => navigateToPath(`/share/${id}`)}
-          onExitAdmin={() => navigateToPath('/')}
+          onOpenSharePreview={(id) => {
+            if (isStandaloneAdminApp) {
+              void openUserApp(`https://ai.loganathanm.in/share/${id}`);
+            } else {
+              navigateToPath(`/share/${id}`);
+            }
+          }}
+          onExitAdmin={() => {
+            if (isStandaloneAdminApp) {
+              void openUserApp('https://ai.loganathanm.in');
+            } else {
+              navigateToPath('/');
+            }
+          }}
         />
       </MotionConfig>
     );

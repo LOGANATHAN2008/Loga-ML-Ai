@@ -3,5 +3,6 @@
     <external-path name="my_images" path="." />
     <cache-path name="my_cache_images" path="." />
     <cache-path name="apk_updates" path="updates/" />
+    <cache-path name="admin_exports" path="exports/" />
     <files-path name="app_files" path="." />
 </paths>

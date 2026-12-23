@@ -1,4 +1,25 @@
+import { registerPlugin } from '@capacitor/core';
 import { AdminUserRecord } from '../types/ember';
+import { isNativeApp } from './apiConfig';
+
+interface NativeFilesPluginInterface {
+  saveAndShareFile(options: {
+    filename: string;
+    mimeType: string;
+    base64Data: string;
+  }): Promise<{ ok: boolean; filename: string; bytes: number }>;
+}
+
+const NativeFiles = registerPlugin<NativeFilesPluginInterface>('NativeFiles');
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
 
 export function formatProviderLabel(providerId: AdminUserRecord['providerId']): string {
   switch (providerId) {
@@ -38,7 +59,17 @@ function fileDateStamp(): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function triggerBlobDownload(blob: Blob, filename: string): void {
+function triggerBlobDownload(blob: Blob, filename: string, mimeType?: string): void {
+  if (isNativeApp()) {
+    void blob.arrayBuffer().then((buf) =>
+      NativeFiles.saveAndShareFile({
+        filename,
+        mimeType: mimeType || blob.type || 'application/octet-stream',
+        base64Data: bytesToBase64(new Uint8Array(buf)),
+      }).catch(() => {}),
+    );
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

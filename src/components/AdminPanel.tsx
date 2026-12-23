@@ -754,7 +754,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </aside>
 
         {/* Right Liquid-Glass Workspace Panel */}
-        <div className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto rounded-[28px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-bg)] p-5 sm:p-7 backdrop-blur-2xl ember-shadow-deep">
+        <div className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto rounded-[28px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-bg)] p-5 pb-[calc(var(--safe-bottom)+24px)] sm:p-7 backdrop-blur-2xl ember-shadow-deep">
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-12 top-0 h-px bg-gradient-to-r from-transparent via-[var(--ember-orange)]/45 to-transparent"

@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Loga ML Ai</string>
+    <string name="title_activity_main">Loga ML Ai</string>
+    <string name="package_name">in.loganathanm.ai</string>
+    <string name="custom_url_scheme">in.loganathanm.ai</string>
+    <bool name="is_admin_app">false</bool>
+</resources>

@@ -1,5 +1,6 @@
 package in.loganathanm.ai;
 
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import com.getcapacitor.JSObject;
@@ -96,6 +97,60 @@ public class NativeLaunchPlugin extends Plugin {
         } else {
             pendingAction = action;
         }
+    }
+
+    @PluginMethod
+    public void getAppInfo(PluginCall call) {
+        Context context = getContext();
+        JSObject ret = new JSObject();
+        if (context == null) {
+            ret.put("packageName", "in.loganathanm.ai");
+            ret.put("isAdminApp", false);
+            call.resolve(ret);
+            return;
+        }
+        String pkg = context.getPackageName();
+        boolean isAdmin = pkg != null && pkg.endsWith(".admin");
+        try {
+            int boolId = context.getResources().getIdentifier("is_admin_app", "bool", pkg);
+            if (boolId != 0) {
+                isAdmin = context.getResources().getBoolean(boolId);
+            }
+        } catch (Exception ignored) {
+            // Fallback to package suffix
+        }
+        ret.put("packageName", pkg);
+        ret.put("isAdminApp", isAdmin);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void openUserApp(PluginCall call) {
+        Context context = getContext();
+        if (context == null) {
+            call.resolve();
+            return;
+        }
+        try {
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage("in.loganathanm.ai");
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(launch);
+                call.resolve();
+                return;
+            }
+        } catch (Exception ignored) {
+            // Fall through to browser URL
+        }
+        try {
+            String url = call.getString("url", "https://ai.loganathanm.in");
+            Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            browser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(browser);
+        } catch (Exception ignored) {
+            // Non-fatal
+        }
+        call.resolve();
     }
 
     @PluginMethod

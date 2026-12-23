@@ -13,9 +13,15 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
 
+def servicesJSONFile = file('google-services.json')
+def hasAdminGoogleServices = servicesJSONFile.exists() && servicesJSONFile.text.contains('"in.loganathanm.admin"')
+
 android {
     namespace = "in.loganathanm.ai"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        resValues = true
+    }
     defaultConfig {
         applicationId "in.loganathanm.ai"
         minSdkVersion rootProject.ext.minSdkVersion
@@ -27,6 +33,24 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    flavorDimensions = ["app"]
+    productFlavors {
+        user {
+            dimension "app"
+            applicationId "in.loganathanm.ai"
+            versionCode 5
+            versionName "1.0.4"
+        }
+        admin {
+            dimension "app"
+            applicationId "in.loganathanm.admin"
+            versionCode 1
+            versionName "1.0.0"
+            if (!hasAdminGoogleServices) {
+                resValue "string", "default_web_client_id", "256828175028-scultaugqfnlr9cp5hhh9t6ofkbd891r.apps.googleusercontent.com"
+            }
         }
     }
     signingConfigs {
@@ -75,4 +99,8 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+tasks.matching { it.name.startsWith('processAdmin') && it.name.endsWith('GoogleServices') }.configureEach { task ->
+    task.enabled = hasAdminGoogleServices
 }

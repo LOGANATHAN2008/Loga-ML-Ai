@@ -6,6 +6,8 @@ export type NativeLaunchAction =
   | { type: 'share'; shareId: string; url?: string };
 
 interface NativeLaunchPluginInterface {
+  getAppInfo(): Promise<{ packageName: string; isAdminApp: boolean }>;
+  openUserApp(options?: { url?: string }): Promise<void>;
   consumePendingLaunch(): Promise<{ action: NativeLaunchAction | null }>;
   addListener(
     eventName: 'launchAction',
@@ -14,6 +16,40 @@ interface NativeLaunchPluginInterface {
 }
 
 const NativeLaunch = registerPlugin<NativeLaunchPluginInterface>('NativeLaunch');
+
+export async function getNativeAppInfo(): Promise<{
+  packageName: string;
+  isAdminApp: boolean;
+}> {
+  if (!isNativeApp()) {
+    return { packageName: 'web', isAdminApp: false };
+  }
+  try {
+    const info = await NativeLaunch.getAppInfo();
+    return {
+      packageName: info?.packageName || 'in.loganathanm.ai',
+      isAdminApp: Boolean(info?.isAdminApp),
+    };
+  } catch {
+    return { packageName: 'in.loganathanm.ai', isAdminApp: false };
+  }
+}
+
+export async function openUserApp(url = 'https://ai.loganathanm.in'): Promise<void> {
+  if (isNativeApp()) {
+    try {
+      await NativeLaunch.openUserApp({ url });
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+  try {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  } catch {
+    window.location.href = url;
+  }
+}
 
 export async function consumePendingNativeLaunch(): Promise<NativeLaunchAction | null> {
   if (!isNativeApp()) return null;

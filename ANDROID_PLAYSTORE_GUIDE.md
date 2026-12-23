@@ -75,7 +75,21 @@ Set-Location android
 
 ---
 
-## 6. Google Play Console Checklist
+## 6. Dedicated Admin App (`Loga ML Admin`)
+A separate installable Admin APK is built via the `admin` Gradle flavor so it installs side-by-side with **Loga ML Ai** without touching the user app:
+- **Package ID**: `in.loganathanm.admin`
+- **App Name**: `Loga ML Admin`
+- **Version**: `1.0.0` (`versionCode 1`)
+- **Outputs**: `release-output/LogaMLAdmin-v1.0.0-release.apk`, `release-output/LogaMLAdmin-v1.0.0-release.aab`, `release-output/playstore-admin-icon-512.png`
+- **Rebuild**:
+  ```powershell
+  .\gradlew.bat assembleAdminRelease bundleAdminRelease
+  ```
+- **Google Sign-In in Admin APK** *(optional — Email + Password + Biometric + PIN work immediately)*: add Android app `in.loganathanm.admin` with the same SHA-1 (`14:39:54:60:CC:76:DB:11:2A:89:B9:1D:A9:35:26:1D:9F:F6:4D:47`) in Firebase Console, re-download `google-services.json`, and rebuild.
+
+---
+
+## 7. Google Play Console Checklist
 1. Create app in [Google Play Console](https://play.google.com/console) (`Loga ML Ai`, Package `in.loganathanm.ai`).
 2. Upload **`LogaMLAi-v1.0.4-release.aab`** to **Internal testing** first, then **Production**.
 3. Upload **`playstore-icon-512.png`** + feature graphic (`1024×500`) + phone screenshots.
