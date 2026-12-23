@@ -31,6 +31,7 @@ app.use((req, res, next) => {
     origin &&
     (ALLOWED_CORS_ORIGINS.has(origin) ||
       /^https:\/\/([a-z0-9-]+\.)*loganathanm\.in$/i.test(origin) ||
+      /^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin) ||
       /^http:\/\/(192\.168|10\.|172\.(1[6-9]|2\d|3[01]))\.\d+\.\d+(:\d+)?$/i.test(origin))
   ) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -2405,12 +2406,18 @@ app.post('/api/transcribe', async (req, res) => {
 
 const dataDir = process.env.EMBER_DATA_DIR
   ? path.resolve(process.env.EMBER_DATA_DIR)
-  : path.join(rootDir, '.data');
+  : process.env.VERCEL
+    ? path.join('/tmp', 'loga-ml-ai-data')
+    : path.join(rootDir, '.data');
 const sharesDir = path.join(dataDir, 'shares');
 const adminConfigPath = path.join(dataDir, 'admin-config.json');
 const adminLockoutPath = path.join(dataDir, 'admin-lockout.json');
 const usersRegistryPath = path.join(dataDir, 'users-registry.json');
-fs.mkdirSync(sharesDir, { recursive: true });
+try {
+  fs.mkdirSync(sharesDir, { recursive: true });
+} catch {
+  // Read-only filesystem fallback handled safely in handlers
+}
 
 interface ServerPromptTemplate {
   id: string;
@@ -3942,6 +3949,10 @@ if (process.env.NODE_ENV === 'production' && fs.existsSync(path.join(distDir, 'i
   });
 }
 
-app.listen(PORT, () => {
-  console.log(`Loga ML Ai stateless BYOK proxy running at http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Loga ML Ai stateless BYOK proxy running at http://localhost:${PORT}`);
+  });
+}
+
+export default app;

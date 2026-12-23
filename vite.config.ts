@@ -28,7 +28,7 @@ function emberCspPlugin(): Plugin {
             "connect-src 'self' ws://localhost:5173 ws://127.0.0.1:5173 wss://localhost:5173",
             "connect-src 'self'",
           );
-          if (process.env.CAPACITOR_BUILD === '1') {
+          if (process.env.CAPACITOR_BUILD === '1' || process.env.VERCEL === '1') {
             out = out
               .replaceAll(` 'nonce-${NONCE_PLACEHOLDER}'`, '')
               .replaceAll(` nonce="${NONCE_PLACEHOLDER}"`, '')
@@ -126,7 +126,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
-  html: process.env.CAPACITOR_BUILD === '1' ? undefined : {
+  html: process.env.CAPACITOR_BUILD === '1' || process.env.VERCEL === '1' ? undefined : {
     cspNonce: NONCE_PLACEHOLDER,
   },
   server: {
