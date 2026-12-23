@@ -1,0 +1,53 @@
+{
+  "name": "loga-ml-ai",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c yellow,cyan \"tsx watch server/index.ts\" \"vite --port 5173\"",
+    "dev:client": "vite --port 5173",
+    "dev:server": "tsx watch server/index.ts",
+    "build": "tsc -b && vite build",
+    "build:mobile": "tsc -b && node -e \"process.env.CAPACITOR_BUILD='1'; import('child_process').then(c=>c.execSync('npx vite build',{stdio:'inherit'}))\"",
+    "cap:sync": "npm run build:mobile && npx cap sync android",
+    "start": "tsx server/index.ts",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/splash-screen": "^9.0.3",
+    "@capacitor/status-bar": "^9.0.3",
+    "@fontsource/inter-tight": "^5.2.5",
+    "dompurify": "^3.5.2",
+    "dotenv": "^17.3.1",
+    "express": "^5.1.0",
+    "firebase": "^13.5.1",
+    "framer-motion": "^12.6.0",
+    "highlight.js": "^11.13.0",
+    "lucide-react": "^0.511.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "rehype-sanitize": "^6.0.0",
+    "remark-gfm": "^4.0.1",
+    "unpdf": "^3.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.2.1",
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/dompurify": "^3.0.5",
+    "@types/express": "^5.0.3",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "playwright": "^1.59.1",
+    "tailwindcss": "^4.1.4",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3"
+  }
+}

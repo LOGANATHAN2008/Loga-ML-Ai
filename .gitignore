@@ -1,0 +1,17 @@
+node_modules
+dist
+.data
+.env
+.env.local
+.env.*.local
+*.log
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+*.jks
+*.keystore
+release-output/
+tsconfig.tsbuildinfo

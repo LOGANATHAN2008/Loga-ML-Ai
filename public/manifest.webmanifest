@@ -1,0 +1,30 @@
+{
+  "name": "Loga ML Ai",
+  "short_name": "Loga ML Ai",
+  "description": "Voice-first AI assistant with live weather, web reader, currency, plugins, and code workspace.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F5F9FF",
+  "theme_color": "#2563EB",
+  "lang": "en",
+  "categories": ["productivity", "utilities", "education"],
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/loga-ml-mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

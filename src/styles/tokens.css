@@ -1,0 +1,111 @@
+:root {
+  /* Core Palette (White & Blue default) */
+  --ember-orange: #2563EB;
+  --ember-core: #0EA5E9;
+  --ember-red: #1D4ED8;
+  --ember-maroon: #DBEAFE;
+  --ember-black: #F5F9FF;
+  --ember-text: #0B1736;
+  --ember-text-muted: rgba(11, 23, 54, 0.62);
+
+  /* Theme-aware surfaces (White & Blue) */
+  --ember-canvas-bg: #F6FAFF;
+  --ember-surface-bg: #FFFFFF;
+  --ember-surface-elevated: #F1F6FF;
+  --ember-input-bg: rgba(255, 255, 255, 0.94);
+  --ember-card-bg: rgba(255, 255, 255, 0.9);
+  --ember-pill-bg: #E8F1FF;
+  --ember-sidebar-bg: rgba(247, 250, 255, 0.97);
+  --ember-glass-bg: rgba(255, 255, 255, 0.88);
+  --ember-glass-blur: 14px;
+  --ember-glass-border: rgba(37, 99, 235, 0.14);
+
+  /* Typography */
+  --ember-body-size: 15px;
+  --ember-headline-size: 40px;
+
+  /* Radii */
+  --radius-card: 24px;
+  --radius-sheet: 36px;
+  --radius-pill: 9999px;
+
+  /* Motion */
+  --ease-ember: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Safe Areas */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+:root[data-theme='dark'] {
+  --ember-orange: #38BDF8;
+  --ember-core: #2563EB;
+  --ember-red: #0C4A6E;
+  --ember-black: #050B18;
+  --ember-canvas-bg: #050B18;
+  --ember-surface-bg: #0B1328;
+  --ember-surface-elevated: #111D3B;
+  --ember-input-bg: rgba(8, 16, 36, 0.72);
+  --ember-card-bg: rgba(255, 255, 255, 0.045);
+  --ember-pill-bg: rgba(56, 189, 248, 0.12);
+  --ember-sidebar-bg: rgba(7, 13, 29, 0.96);
+  --ember-glass-bg: rgba(13, 23, 49, 0.72);
+  --ember-glass-border: rgba(56, 189, 248, 0.16);
+  --ember-text: #F1F6FF;
+  --ember-text-muted: rgba(226, 238, 255, 0.6);
+}
+
+:root[data-theme='light'] {
+  --ember-orange: #2563EB;
+  --ember-core: #0EA5E9;
+  --ember-red: #1D4ED8;
+  --ember-black: #F5F9FF;
+  --ember-canvas-bg: #F6FAFF;
+  --ember-surface-bg: #FFFFFF;
+  --ember-surface-elevated: #F1F6FF;
+  --ember-input-bg: rgba(255, 255, 255, 0.94);
+  --ember-card-bg: rgba(255, 255, 255, 0.92);
+  --ember-pill-bg: #E8F1FF;
+  --ember-sidebar-bg: rgba(247, 250, 255, 0.97);
+  --ember-glass-bg: rgba(255, 255, 255, 0.88);
+  --ember-glass-border: rgba(37, 99, 235, 0.14);
+  --ember-text: #0B1736;
+  --ember-text-muted: rgba(11, 23, 54, 0.64);
+}
+
+:root[data-theme='ember'] {
+  --ember-orange: #F07A00;
+  --ember-core: #D93A00;
+  --ember-red: #7A0600;
+  --ember-maroon: #2A0200;
+  --ember-black: #050000;
+  --ember-text: #F7EFEA;
+  --ember-text-muted: rgba(247, 239, 234, 0.54);
+  --ember-canvas-bg: #050000;
+  --ember-surface-bg: #120201;
+  --ember-surface-elevated: #1A0402;
+  --ember-input-bg: rgba(5, 0, 0, 0.48);
+  --ember-card-bg: rgba(255, 255, 255, 0.035);
+  --ember-pill-bg: rgba(255, 255, 255, 0.065);
+  --ember-sidebar-bg: rgba(10, 1, 1, 0.94);
+  --ember-glass-bg: rgba(24, 2, 1, 0.52);
+  --ember-glass-border: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-font-size='small'] {
+  font-size: 14px;
+  --ember-body-size: 13.5px;
+  --ember-headline-size: 35px;
+}
+
+:root[data-font-size='medium'] {
+  font-size: 16px;
+  --ember-body-size: 15px;
+  --ember-headline-size: 40px;
+}
+
+:root[data-font-size='large'] {
+  font-size: 18px;
+  --ember-body-size: 17px;
+  --ember-headline-size: 44px;
+}
