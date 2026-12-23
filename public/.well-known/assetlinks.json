@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.loganathanm.ai",
+      "sha256_cert_fingerprints": [
+        "59:26:B2:86:42:AB:65:2C:F8:84:95:E1:60:AC:C2:58:9C:B4:25:35:84:54:79:F9:8D:9D:BD:A5:33:00:A6:62"
+      ]
+    }
+  }
+]

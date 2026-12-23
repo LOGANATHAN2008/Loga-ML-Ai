@@ -46,6 +46,7 @@ import { UsageSection } from './settings/UsageSection';
 import { AboutSection } from './settings/AboutSection';
 import { HelpSection } from './settings/HelpSection';
 import { UserAvatar } from './UserAvatar';
+import { CloudSyncStatus } from '../lib/cloudSync';
 
 interface SettingsModalProps {
   open: boolean;
@@ -61,6 +62,9 @@ interface SettingsModalProps {
   usage: ModelUsageEntry[];
   sessions: ActiveSession[];
   twoFactor: TwoFactorConfig;
+  syncStatus?: CloudSyncStatus;
+  onSyncNow?: () => Promise<void> | void;
+  onCheckForUpdates?: () => Promise<void> | void;
   onUpdateSettings: (patch: Partial<AppSettings>, toast?: string) => void;
   onUpdateProfile: (next: AccountProfile) => Promise<void> | void;
   onAddMemory: (text: string) => Promise<void> | void;
@@ -227,6 +231,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   usage,
   sessions,
   twoFactor,
+  syncStatus,
+  onSyncNow,
+  onCheckForUpdates,
   onUpdateSettings,
   onUpdateProfile,
   onAddMemory,
@@ -332,6 +339,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <AccountSection
             profile={profile}
             twoFactor={twoFactor}
+            syncStatus={syncStatus}
+            onSyncNow={onSyncNow}
             onUpdateProfile={onUpdateProfile}
             onLogout={() => {
               onLogout();
@@ -444,7 +453,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           />
         );
       case 'about':
-        return <AboutSection />;
+        return <AboutSection onCheckForUpdates={onCheckForUpdates} />;
       case 'help':
         return (
           <HelpSection

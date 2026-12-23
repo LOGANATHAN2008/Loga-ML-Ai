@@ -1,5 +1,6 @@
 import {
   AdminOverviewData,
+  AppUpdateConfig,
   DEFAULT_SITE_CONFIG,
   GeminiModelInfo,
   ProviderId,
@@ -264,6 +265,28 @@ export async function saveAdminSiteConfig(
     throw new Error(data.error || 'Could not save site configuration.');
   }
   return data.siteConfig;
+}
+
+export async function saveAdminAppUpdate(
+  token: string,
+  patch: Partial<AppUpdateConfig>,
+): Promise<AppUpdateConfig> {
+  const res = await fetch(apiUrl('/api/admin/app-update'), {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-token': token,
+    },
+    body: JSON.stringify({ appUpdate: patch }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    appUpdate?: AppUpdateConfig;
+    error?: string;
+  };
+  if (!res.ok || !data.appUpdate) {
+    throw new Error(data.error || 'Could not save app update settings.');
+  }
+  return data.appUpdate;
 }
 
 export async function resetAdminSiteConfig(token: string): Promise<SiteConfig> {

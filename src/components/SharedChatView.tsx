@@ -17,6 +17,7 @@ import { MarkdownMessage } from './MarkdownMessage';
 import { AttachmentStrip } from './AttachmentPreview';
 import { extractFollowUpOptions } from './FollowUpSelectorCard';
 import { buildPublicShareUrl, copyTextSafely, fetchSharedChat } from '../lib/shareApi';
+import { isNativeApp } from '../lib/apiConfig';
 
 interface SharedChatViewProps {
   shareId: string;
@@ -111,6 +112,15 @@ export const SharedChatView: React.FC<SharedChatViewProps> = ({
         </button>
 
         <div className="flex items-center gap-2">
+          {!isNativeApp() && (
+            <a
+              href={`in.loganathanm.ai://share/${encodeURIComponent(shareId)}`}
+              className="ember-on-accent inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--ember-orange)] px-3.5 text-[12.5px] font-semibold text-white transition-brightness hover:brightness-110 sm:hidden"
+            >
+              <span>Open in App</span>
+            </a>
+          )}
+
           <button
             type="button"
             onClick={() => void handleCopyLink()}

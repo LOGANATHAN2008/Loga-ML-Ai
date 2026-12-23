@@ -955,11 +955,24 @@ export interface AdminUserRecord {
   lastActiveAt: number;
 }
 
+export interface AppUpdateConfig {
+  enabled: boolean;
+  versionName: string;
+  versionCode: number;
+  title: string;
+  notes: string;
+  highlights: string[];
+  apkUrl: string;
+  mandatory: boolean;
+  publishedAt: number;
+}
+
 export interface AdminOverviewData {
   siteConfig: SiteConfig;
   defaultKeyStatus: AdminDefaultKeyStatus;
   shares: AdminShareItem[];
   users?: AdminUserRecord[];
+  appUpdate?: AppUpdateConfig;
   hasCustomPasscode: boolean;
   serverUptimeSec: number;
 }

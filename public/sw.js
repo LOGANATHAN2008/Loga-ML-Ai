@@ -25,7 +25,10 @@ self.addEventListener('notificationclick', (event) => {
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow('/');
+        const targetUrl = data.threadId
+          ? `/?thread=${encodeURIComponent(data.threadId)}`
+          : '/';
+        return self.clients.openWindow(targetUrl);
       }
     }),
   );

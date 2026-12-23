@@ -2413,8 +2413,10 @@ const sharesDir = path.join(dataDir, 'shares');
 const adminConfigPath = path.join(dataDir, 'admin-config.json');
 const adminLockoutPath = path.join(dataDir, 'admin-lockout.json');
 const usersRegistryPath = path.join(dataDir, 'users-registry.json');
+const userSyncDir = path.join(dataDir, 'user-sync');
 try {
   fs.mkdirSync(sharesDir, { recursive: true });
+  fs.mkdirSync(userSyncDir, { recursive: true });
 } catch {
   // Read-only filesystem fallback handled safely in handlers
 }
@@ -2460,8 +2462,67 @@ interface ServerSiteConfig {
   promptLibrary: ServerPromptTemplate[];
 }
 
+interface ServerAppUpdateConfig {
+  enabled: boolean;
+  versionName: string;
+  versionCode: number;
+  title: string;
+  notes: string;
+  highlights: string[];
+  apkUrl: string;
+  mandatory: boolean;
+  publishedAt: number;
+}
+
+const DEFAULT_APP_UPDATE_CONFIG: ServerAppUpdateConfig = {
+  enabled: Boolean(process.env.APP_LATEST_APK_URL && process.env.APP_LATEST_VERSION),
+  versionName: (process.env.APP_LATEST_VERSION || '1.0.4').trim(),
+  versionCode: Number(process.env.APP_LATEST_VERSION_CODE || 5) || 5,
+  title: (process.env.APP_UPDATE_TITLE || 'New Update').trim(),
+  notes: (
+    process.env.APP_UPDATE_NOTES ||
+    'Cloud chat sync across web & app, direct share link opening in app, notification chat routing, and smoother performance.'
+  ).trim(),
+  highlights: [
+    'Same chat history across website and Android app',
+    'Shared links open directly inside Loga ML Ai',
+    'Tapping a notification jumps straight to that chat',
+    'In-app Software Update downloader & installer',
+  ],
+  apkUrl: (process.env.APP_LATEST_APK_URL || '').trim(),
+  mandatory: process.env.APP_UPDATE_MANDATORY === 'true',
+  publishedAt: Date.now(),
+};
+
+function normalizeAppUpdateConfig(raw: Partial<ServerAppUpdateConfig> | undefined): ServerAppUpdateConfig {
+  const src = raw ?? {};
+  const d = DEFAULT_APP_UPDATE_CONFIG;
+  const apkUrlRaw = typeof src.apkUrl === 'string' ? src.apkUrl.trim() : '';
+  const safeApkUrl = /^https:\/\//i.test(apkUrlRaw) || /^http:\/\//i.test(apkUrlRaw) ? apkUrlRaw : '';
+  const highlights = Array.isArray(src.highlights)
+    ? src.highlights
+        .map((h) => (typeof h === 'string' ? h.trim().slice(0, 120) : ''))
+        .filter(Boolean)
+        .slice(0, 6)
+    : d.highlights;
+  return {
+    enabled: Boolean(src.enabled),
+    versionName:
+      (typeof src.versionName === 'string' ? src.versionName.trim() : '').slice(0, 24) ||
+      d.versionName,
+    versionCode: Math.max(1, Math.min(999999, Number(src.versionCode) || d.versionCode)),
+    title: (typeof src.title === 'string' ? src.title.trim() : '').slice(0, 80) || d.title,
+    notes: (typeof src.notes === 'string' ? src.notes.trim() : '').slice(0, 1200) || d.notes,
+    highlights,
+    apkUrl: safeApkUrl,
+    mandatory: Boolean(src.mandatory),
+    publishedAt: Number(src.publishedAt) || Date.now(),
+  };
+}
+
 interface AdminStoreFile {
   siteConfig: ServerSiteConfig;
+  appUpdate?: ServerAppUpdateConfig;
   defaultKeyOverride: {
     enabled: boolean;
     provider: ProviderId;
@@ -2657,6 +2718,7 @@ function loadAdminStore(): AdminStoreFile {
       const parsed = JSON.parse(fs.readFileSync(adminConfigPath, 'utf8')) as Partial<AdminStoreFile>;
       return {
         siteConfig: normalizeSiteConfig(parsed.siteConfig),
+        appUpdate: normalizeAppUpdateConfig(parsed.appUpdate),
         defaultKeyOverride: parsed.defaultKeyOverride ?? null,
         adminAuth: parsed.adminAuth ?? null,
         adminBiometrics: Array.isArray(parsed.adminBiometrics) ? parsed.adminBiometrics : [],
@@ -2667,6 +2729,7 @@ function loadAdminStore(): AdminStoreFile {
   }
   return {
     siteConfig: { ...DEFAULT_SERVER_SITE_CONFIG },
+    appUpdate: { ...DEFAULT_APP_UPDATE_CONFIG },
     defaultKeyOverride: null,
     adminAuth: null,
     adminBiometrics: [],
@@ -2983,6 +3046,7 @@ async function fetchGoogleSecureTokenCerts(): Promise<Record<string, string>> {
 }
 
 async function verifyFirebaseIdToken(idToken: string): Promise<{
+  uid: string;
   email: string;
   emailVerified: boolean;
 }> {
@@ -2996,6 +3060,8 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{
     aud?: string;
     iss?: string;
     exp?: number;
+    sub?: string;
+    user_id?: string;
     email?: string;
     email_verified?: boolean;
   };
@@ -3021,6 +3087,7 @@ async function verifyFirebaseIdToken(idToken: string): Promise<{
     throw new Error('Google token project mismatch.');
   }
   return {
+    uid: String(payload.sub || payload.user_id || '').trim(),
     email: String(payload.email || '').trim().toLowerCase(),
     emailVerified: Boolean(payload.email_verified),
   };
@@ -3366,6 +3433,179 @@ app.get('/api/site-config', (_req, res) => {
   res.json({ siteConfig: adminStore.siteConfig });
 });
 
+// Public app update metadata for Android in-app "Software Update" popup
+app.get('/api/app-update', (_req, res) => {
+  res.json({ update: normalizeAppUpdateConfig(adminStore.appUpdate) });
+});
+
+// Cross-device account sync API (authenticated via verified Firebase ID token)
+interface StoredSyncSnapshot {
+  key: string;
+  updatedAt: number;
+  threads: Array<Record<string, unknown>>;
+  deletedThreadIds: string[];
+  memories: Array<Record<string, unknown>>;
+  profile: Record<string, unknown> | null;
+}
+
+function getSyncFilePath(accountKey: string): string {
+  const hash = crypto.createHash('sha256').update(accountKey).digest('hex').slice(0, 32);
+  return path.join(userSyncDir, `${hash}.json`);
+}
+
+function readSyncSnapshot(accountKey: string): StoredSyncSnapshot {
+  const filePath = getSyncFilePath(accountKey);
+  try {
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<StoredSyncSnapshot>;
+      return {
+        key: accountKey,
+        updatedAt: Number(parsed.updatedAt || 0),
+        threads: Array.isArray(parsed.threads) ? parsed.threads : [],
+        deletedThreadIds: Array.isArray(parsed.deletedThreadIds) ? parsed.deletedThreadIds : [],
+        memories: Array.isArray(parsed.memories) ? parsed.memories : [],
+        profile: parsed.profile && typeof parsed.profile === 'object' ? parsed.profile : null,
+      };
+    }
+  } catch {
+    // Return empty snapshot on read error
+  }
+  return {
+    key: accountKey,
+    updatedAt: 0,
+    threads: [],
+    deletedThreadIds: [],
+    memories: [],
+    profile: null,
+  };
+}
+
+function writeSyncSnapshot(snapshot: StoredSyncSnapshot): void {
+  fs.mkdirSync(userSyncDir, { recursive: true });
+  fs.writeFileSync(getSyncFilePath(snapshot.key), JSON.stringify(snapshot), 'utf8');
+}
+
+async function resolveSyncAccountKey(req: express.Request): Promise<{ key: string } | null> {
+  const authHeader = req.get('authorization') || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token) return null;
+  try {
+    const verified = await verifyFirebaseIdToken(token);
+    if (verified.email && verified.emailVerified) {
+      return { key: `email:${verified.email}` };
+    }
+    if (verified.uid) {
+      return { key: `uid:${verified.uid}` };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+app.get('/api/sync/pull', async (req, res) => {
+  const acct = await resolveSyncAccountKey(req);
+  if (!acct) {
+    res.status(401).json({ error: 'Valid Firebase session token required for cloud sync.' });
+    return;
+  }
+  const snap = readSyncSnapshot(acct.key);
+  res.json({
+    ok: true,
+    updatedAt: snap.updatedAt,
+    threads: snap.threads,
+    deletedThreadIds: snap.deletedThreadIds,
+    memories: snap.memories,
+    profile: snap.profile,
+    storage: process.env.VERCEL ? 'ephemeral' : 'persistent',
+  });
+});
+
+app.post('/api/sync/push', async (req, res) => {
+  const acct = await resolveSyncAccountKey(req);
+  if (!acct) {
+    res.status(401).json({ error: 'Valid Firebase session token required for cloud sync.' });
+    return;
+  }
+  const body = (req.body ?? {}) as {
+    threads?: Array<Record<string, unknown>>;
+    deletedThreadIds?: string[];
+    memories?: Array<Record<string, unknown>>;
+    profile?: Record<string, unknown> | null;
+  };
+  const current = readSyncSnapshot(acct.key);
+  const deletedSet = new Set<string>([
+    ...current.deletedThreadIds,
+    ...(Array.isArray(body.deletedThreadIds)
+      ? body.deletedThreadIds.filter((id): id is string => typeof id === 'string' && id.length <= 100)
+      : []),
+  ]);
+
+  const threadMap = new Map<string, Record<string, unknown>>();
+  for (const t of current.threads) {
+    const id = String(t?.id || '');
+    if (id && !deletedSet.has(id)) threadMap.set(id, t);
+  }
+  if (Array.isArray(body.threads)) {
+    for (const t of body.threads.slice(0, 120)) {
+      const id = String(t?.id || '');
+      if (!id || deletedSet.has(id)) continue;
+      const existing = threadMap.get(id);
+      const nextTs = Number(t?.updatedAt || 0);
+      const prevTs = Number(existing?.updatedAt || 0);
+      if (!existing || nextTs >= prevTs) {
+        threadMap.set(id, t);
+      }
+    }
+  }
+  const mergedThreads = Array.from(threadMap.values())
+    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+    .slice(0, 150);
+
+  const memoryMap = new Map<string, Record<string, unknown>>();
+  for (const m of current.memories) {
+    const id = String(m?.id || '');
+    if (id) memoryMap.set(id, m);
+  }
+  if (Array.isArray(body.memories)) {
+    for (const m of body.memories.slice(0, 100)) {
+      const id = String(m?.id || '');
+      if (id) memoryMap.set(id, m);
+    }
+  }
+
+  let mergedProfile = current.profile;
+  if (body.profile && typeof body.profile === 'object') {
+    const nextProfTs = Number(body.profile.updatedAt || 0);
+    const prevProfTs = Number(current.profile?.updatedAt || 0);
+    if (!current.profile || nextProfTs >= prevProfTs) {
+      mergedProfile = body.profile;
+    }
+  }
+
+  const nextSnap: StoredSyncSnapshot = {
+    key: acct.key,
+    updatedAt: Date.now(),
+    threads: mergedThreads,
+    deletedThreadIds: Array.from(deletedSet).slice(-300),
+    memories: Array.from(memoryMap.values()).slice(0, 120),
+    profile: mergedProfile,
+  };
+  try {
+    writeSyncSnapshot(nextSnap);
+  } catch {
+    // Non-fatal on read-only hosts
+  }
+  res.json({
+    ok: true,
+    updatedAt: nextSnap.updatedAt,
+    threads: nextSnap.threads,
+    deletedThreadIds: nextSnap.deletedThreadIds,
+    memories: nextSnap.memories,
+    profile: nextSnap.profile,
+  });
+});
+
 app.get('/api/admin/status', (req, res) => {
   const token = req.get('x-admin-token');
   const biometrics = adminStore.adminBiometrics ?? [];
@@ -3698,6 +3938,7 @@ function buildAdminOverviewPayload() {
     },
     shares: listAllSharesForAdmin(),
     users: listUsersForAdmin(),
+    appUpdate: normalizeAppUpdateConfig(adminStore.appUpdate),
     hasCustomPasscode: Boolean(adminStore.adminAuth?.hash),
     serverUptimeSec: Math.round(process.uptime()),
   };
@@ -3727,6 +3968,25 @@ app.put('/api/admin/config', (req, res) => {
     siteConfig: nextSiteConfig,
   });
   res.json({ ok: true, siteConfig: nextSiteConfig });
+});
+
+app.put('/api/admin/app-update', (req, res) => {
+  if (!isAdminTokenValid(req.get('x-admin-token'))) {
+    res.status(401).json({ error: 'Admin authentication required.' });
+    return;
+  }
+  const incoming = ((req.body as { appUpdate?: Partial<ServerAppUpdateConfig> } | undefined)?.appUpdate ??
+    req.body) as Partial<ServerAppUpdateConfig>;
+  const nextUpdate = normalizeAppUpdateConfig({
+    ...normalizeAppUpdateConfig(adminStore.appUpdate),
+    ...incoming,
+    publishedAt: Date.now(),
+  });
+  saveAdminStore({
+    ...adminStore,
+    appUpdate: nextUpdate,
+  });
+  res.json({ ok: true, appUpdate: nextUpdate });
 });
 
 app.post('/api/admin/reset-config', (req, res) => {

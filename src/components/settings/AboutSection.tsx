@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   Code2,
   Cpu,
+  Download,
   Globe,
   GraduationCap,
   Mail,
@@ -45,8 +46,12 @@ const GitHubIcon: React.FC<{ className?: string }> = ({ className = 'h-4 w-4' })
   </svg>
 );
 
-export const AboutSection: React.FC = () => {
-  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.3';
+interface AboutSectionProps {
+  onCheckForUpdates?: () => Promise<void> | void;
+}
+
+export const AboutSection: React.FC<AboutSectionProps> = ({ onCheckForUpdates }) => {
+  const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.4';
 
   return (
     <div className="space-y-4 pb-2">
@@ -169,6 +174,17 @@ export const AboutSection: React.FC = () => {
             <span>Made in India</span>
           </span>
         </div>
+
+        {onCheckForUpdates && (
+          <button
+            type="button"
+            onClick={() => void onCheckForUpdates()}
+            className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[14px] border border-[var(--ember-glass-border)] bg-[var(--ember-pill-bg)] px-4 text-[13px] font-semibold text-[var(--ember-text)] hover:brightness-95"
+          >
+            <Download className="h-4 w-4 text-[var(--ember-orange)]" />
+            <span>Check for updates</span>
+          </button>
+        )}
 
         <div className="space-y-2">
           {APP_HIGHLIGHTS.map((item) => {

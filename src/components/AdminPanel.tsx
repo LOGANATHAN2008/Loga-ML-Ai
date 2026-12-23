@@ -34,6 +34,7 @@ import {
 import {
   AdminOverviewData,
   AdminUserRecord,
+  AppUpdateConfig,
   FontSizeOption,
   GeminiModelInfo,
   LANGUAGE_OPTIONS,
@@ -56,6 +57,7 @@ import {
   getStoredAdminToken,
   logoutAdminSession,
   resetAdminSiteConfig,
+  saveAdminAppUpdate,
   saveAdminSiteConfig,
   updateAdminDefaultKey,
   updateAdminPasscode,
@@ -228,6 +230,22 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [currPass, setCurrPass] = useState('');
   const [nextPass, setNextPass] = useState('');
   const [passBusy, setPassBusy] = useState(false);
+  const [updateDraft, setUpdateDraft] = useState<AppUpdateConfig>({
+    enabled: false,
+    versionName: '1.0.4',
+    versionCode: 5,
+    title: 'New Update',
+    notes: 'Cloud chat sync, direct share link opening, notification chat routing, and smoother performance.',
+    highlights: [
+      'Same chat history across website and Android app',
+      'Shared links open directly inside Loga ML Ai',
+      'Notification taps jump straight to that chat',
+    ],
+    apkUrl: '',
+    mandatory: false,
+    publishedAt: 0,
+  });
+  const [savingUpdate, setSavingUpdate] = useState(false);
 
   // All Users directory filters & state
   const [userSearch, setUserSearch] = useState('');
@@ -256,6 +274,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       const data = await fetchAdminOverview(activeToken);
       setOverview(data);
       setDraft(data.siteConfig);
+      if (data.appUpdate) setUpdateDraft(data.appUpdate);
       setHasCustomPasscode(data.hasCustomPasscode);
       if (data.defaultKeyStatus.provider) {
         setKeyProvider(data.defaultKeyStatus.provider);
@@ -1974,6 +1993,103 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* App Software Update Publisher */}
+              <div className="rounded-[22px] border border-sky-400/25 bg-black/40 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[14.5px] font-semibold text-[#F7EFEA]">
+                      In-App Software Update Popup
+                    </h3>
+                    <p className="text-[12px] text-[#F7EFEA]/55">
+                      Show the &ldquo;Software Update&rdquo; download &amp; install popup inside the Android app.
+                    </p>
+                  </div>
+                  <SwitchToggle
+                    checked={updateDraft.enabled}
+                    ariaLabel="Enable Software Update popup"
+                    onChange={(enabled) => setUpdateDraft((u) => ({ ...u, enabled }))}
+                  />
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <FieldInput
+                    label="Version Name"
+                    value={updateDraft.versionName}
+                    onChange={(v) => setUpdateDraft((u) => ({ ...u, versionName: v }))}
+                  />
+                  <FieldInput
+                    label="Version Code"
+                    value={String(updateDraft.versionCode)}
+                    onChange={(v) =>
+                      setUpdateDraft((u) => ({
+                        ...u,
+                        versionCode: Math.max(1, Number.parseInt(v, 10) || 1),
+                      }))
+                    }
+                  />
+                  <FieldInput
+                    label="Headline"
+                    value={updateDraft.title}
+                    onChange={(v) => setUpdateDraft((u) => ({ ...u, title: v }))}
+                  />
+                </div>
+
+                <FieldInput
+                  label="APK Direct Download URL (https://...)"
+                  value={updateDraft.apkUrl}
+                  onChange={(v) => setUpdateDraft((u) => ({ ...u, apkUrl: v }))}
+                />
+
+                <div>
+                  <label className="block text-[12px] font-medium text-[#F7EFEA]/75">
+                    Release Notes
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={updateDraft.notes}
+                    onChange={(e) => setUpdateDraft((u) => ({ ...u, notes: e.target.value }))}
+                    className="mt-1.5 w-full rounded-xl border border-white/[0.12] bg-black/55 px-3.5 py-2.5 text-[13px] text-[#F7EFEA] focus:border-[#F07A00] focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[#F7EFEA]/80">
+                    <input
+                      type="checkbox"
+                      checked={updateDraft.mandatory}
+                      onChange={(e) =>
+                        setUpdateDraft((u) => ({ ...u, mandatory: e.target.checked }))
+                      }
+                      className="h-4 w-4 accent-[#F07A00]"
+                    />
+                    <span>Mandatory update (hide Remind Me Later)</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={savingUpdate}
+                    onClick={async () => {
+                      setSavingUpdate(true);
+                      try {
+                        const saved = await saveAdminAppUpdate(token, updateDraft);
+                        setUpdateDraft(saved);
+                        showToast(`Software Update v${saved.versionName} saved`);
+                      } catch (err) {
+                        setErrorBanner(
+                          err instanceof Error ? err.message : 'Failed to save update.',
+                        );
+                      } finally {
+                        setSavingUpdate(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#0284C7] to-[#2563EB] px-4 text-[12.5px] font-semibold text-white hover:brightness-110 disabled:opacity-50"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    <span>{savingUpdate ? 'Saving…' : 'Publish Update'}</span>
+                  </button>
+                </div>
               </div>
 
               {/* Change Admin Passcode */}

@@ -13,6 +13,23 @@ import { ShareChatModal } from './components/ShareChatModal';
 import { SharedChatView } from './components/SharedChatView';
 import { AdminPanel } from './components/AdminPanel';
 import { LoginScreen } from './components/LoginScreen';
+import { UpdateModal } from './components/UpdateModal';
+import {
+  CloudSyncStatus,
+  deleteThreadFromCloud,
+  loadDeletedThreadIds,
+  recordDeletedThreadId,
+  syncWorkspaceWithCloud,
+} from './lib/cloudSync';
+import {
+  consumePendingNativeLaunch,
+  subscribeNativeLaunch,
+  type NativeLaunchAction,
+} from './lib/nativeLaunch';
+import {
+  dismissUpdateForLater,
+  fetchAvailableAppUpdate,
+} from './lib/appUpdater';
 import { createOrUpdateShare, deleteShareLink } from './lib/shareApi';
 import {
   applySiteConfigToDocument,
@@ -95,6 +112,7 @@ import {
   AccountProfile,
   ActiveSession,
   AppSettings,
+  AppUpdateConfig,
   AttachmentItem,
   AuthUserSummary,
   ChatErrorCode,
@@ -141,6 +159,19 @@ export function App() {
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
     parseAdminRouteFromLocation(),
   );
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>({
+    state: 'idle',
+    backend: 'none',
+    lastSyncedAt: 0,
+  });
+  const [availableUpdate, setAvailableUpdate] = useState<AppUpdateConfig | null>(null);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [installedVersionName, setInstalledVersionName] = useState<string>(
+    typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.4',
+  );
+  const pendingLaunchThreadIdRef = useRef<string | null>(null);
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const lastCloudPullRef = useRef<number>(0);
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [shareTargetThreadId, setShareTargetThreadId] = useState<string | null>(null);
   const [screen, setScreen] = useState<ScreenView>('home');
@@ -576,6 +607,50 @@ export function App() {
       setSessions(activeSessions);
       setLoadedWorkspaceUid(uid);
 
+      // Navigate straight to a pending notification thread if cold-started from one
+      if (pendingLaunchThreadIdRef.current) {
+        const targetId = pendingLaunchThreadIdRef.current;
+        if (nextThreads.some((t) => t.id === targetId)) {
+          pendingLaunchThreadIdRef.current = null;
+          setActiveThreadId(targetId);
+          setScreen('chat');
+        }
+      }
+
+      // Immediately pull & merge cloud history so Website & Android APK share the same chats
+      void (async () => {
+        setSyncStatus((s) => ({ ...s, state: 'syncing' }));
+        const { merged, status } = await syncWorkspaceWithCloud(authUser, {
+          threads: nextThreads,
+          deletedThreadIds: loadDeletedThreadIds(uid),
+          memories: loadedMemories,
+          profile: mergedProfile,
+        });
+        if (cancelled) return;
+        setSyncStatus(status);
+        lastCloudPullRef.current = Date.now();
+        if (status.state === 'synced') {
+          setThreads(merged.threads);
+          setMemories(merged.memories);
+          await Promise.all([
+            ...merged.threads.map((t) => saveConversation(t).catch(() => {})),
+            ...merged.memories.map((m) => saveMemoryItem(m).catch(() => {})),
+          ]);
+          if (merged.profile) {
+            setProfile(merged.profile);
+            await saveAccountProfile(merged.profile).catch(() => {});
+          }
+          if (pendingLaunchThreadIdRef.current) {
+            const targetId = pendingLaunchThreadIdRef.current;
+            if (merged.threads.some((t) => t.id === targetId)) {
+              pendingLaunchThreadIdRef.current = null;
+              setActiveThreadId(targetId);
+              setScreen('chat');
+            }
+          }
+        }
+      })();
+
       void syncUserDirectoryRecord({
         uid,
         fullName: mergedProfile.fullName || authUser.displayName || 'User',
@@ -913,6 +988,137 @@ export function App() {
     };
   }, []);
 
+  // Handle incoming deep links (/share/<id>), notification taps (cold start & warm resume), and ?thread= query param
+  useEffect(() => {
+    const applyLaunchAction = (action: NativeLaunchAction) => {
+      if (action.type === 'share' && action.shareId) {
+        setSettingsOpen(false);
+        setMobileDrawerOpen(false);
+        setRouteShareId(action.shareId);
+        try {
+          window.history.pushState({}, '', `/share/${action.shareId}`);
+        } catch {
+          // Ignore pushState restrictions inside WebView
+        }
+      } else if (action.type === 'notification') {
+        setRouteShareId(null);
+        setIsAdminRoute(false);
+        setSettingsOpen(false);
+        setMobileDrawerOpen(false);
+        if (action.threadId) {
+          pendingLaunchThreadIdRef.current = action.threadId;
+          setActiveThreadId(action.threadId);
+          setScreen('chat');
+        } else if (action.actionView) {
+          setScreen(action.actionView as ScreenView);
+        }
+      }
+    };
+
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const threadParam = qs.get('thread');
+      if (threadParam) {
+        pendingLaunchThreadIdRef.current = threadParam;
+        setActiveThreadId(threadParam);
+        setScreen('chat');
+        window.history.replaceState({}, '', window.location.pathname);
+      }
+    } catch {
+      // Ignore query parse error
+    }
+
+    void consumePendingNativeLaunch().then((action) => {
+      if (action) applyLaunchAction(action);
+    });
+    const unsub = subscribeNativeLaunch(applyLaunchAction);
+    return () => unsub();
+  }, []);
+
+  // Check for Software Update on startup
+  useEffect(() => {
+    let active = true;
+    void fetchAvailableAppUpdate().then((res) => {
+      if (!active) return;
+      setInstalledVersionName(res.current.versionName);
+      if (res.hasUpdate && res.update) {
+        setAvailableUpdate(res.update);
+        setUpdateModalOpen(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCheckForUpdates = useCallback(async () => {
+    const res = await fetchAvailableAppUpdate({ ignoreDismiss: true });
+    setInstalledVersionName(res.current.versionName);
+    if (res.update && res.hasUpdate) {
+      setAvailableUpdate(res.update);
+      setUpdateModalOpen(true);
+    } else if (res.update) {
+      setAvailableUpdate({ ...res.update });
+      window.alert(`You're on the latest version (v${res.current.versionName}).`);
+    } else {
+      window.alert(`You're up to date (v${res.current.versionName}).`);
+    }
+  }, []);
+
+  // Trigger bidirectional Cloud Sync (pull + merge + push)
+  const triggerCloudSync = useCallback(
+    async (opts?: { changedThreadIds?: string[]; silent?: boolean }) => {
+      if (!authUser || !onboardingDone) return;
+      if (!opts?.silent) setSyncStatus((s) => ({ ...s, state: 'syncing' }));
+      const [localThreads, localMemories, localProfile] = await Promise.all([
+        getAllConversations().catch(() => [] as ConversationThread[]),
+        getAllMemories().catch(() => [] as MemoryItem[]),
+        loadAccountProfile().catch(() => null),
+      ]);
+      const { merged, status } = await syncWorkspaceWithCloud(
+        authUser,
+        {
+          threads: localThreads,
+          deletedThreadIds: loadDeletedThreadIds(authUser.uid),
+          memories: localMemories,
+          profile: localProfile,
+        },
+        opts?.changedThreadIds,
+      );
+      setSyncStatus(status);
+      lastCloudPullRef.current = Date.now();
+      if (status.state === 'synced') {
+        setThreads(merged.threads);
+        setMemories(merged.memories);
+        await Promise.all([
+          ...merged.threads.map((t) => saveConversation(t).catch(() => {})),
+          ...merged.memories.map((m) => saveMemoryItem(m).catch(() => {})),
+        ]);
+        if (merged.profile) {
+          setProfile(merged.profile);
+          await saveAccountProfile(merged.profile).catch(() => {});
+        }
+      }
+    },
+    [authUser, onboardingDone],
+  );
+
+  // Auto-pull latest chats when user switches back from Website <-> Android App
+  useEffect(() => {
+    if (!authUser || !onboardingDone) return;
+    const onResume = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastCloudPullRef.current < 15_000) return;
+      void triggerCloudSync({ silent: true });
+    };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+    return () => {
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+    };
+  }, [authUser, onboardingDone, triggerCloudSync]);
+
   // Global keyboard shortcuts: Ctrl/Cmd+K (search chats) & Ctrl/Cmd+, (Settings)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -933,16 +1139,25 @@ export function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  const persistThread = useCallback(async (thread: ConversationThread) => {
-    setThreads((prev) => {
-      const exists = prev.some((t) => t.id === thread.id);
-      const next = exists
-        ? prev.map((t) => (t.id === thread.id ? thread : t))
-        : [thread, ...prev];
-      return [...next].sort((a, b) => b.updatedAt - a.updatedAt);
-    });
-    await saveConversation(thread).catch(() => {});
-  }, []);
+  const persistThread = useCallback(
+    async (thread: ConversationThread) => {
+      setThreads((prev) => {
+        const exists = prev.some((t) => t.id === thread.id);
+        const next = exists
+          ? prev.map((t) => (t.id === thread.id ? thread : t))
+          : [thread, ...prev];
+        return [...next].sort((a, b) => b.updatedAt - a.updatedAt);
+      });
+      await saveConversation(thread).catch(() => {});
+      if (authUser && onboardingDone) {
+        if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+        cloudSyncTimerRef.current = window.setTimeout(() => {
+          void triggerCloudSync({ changedThreadIds: [thread.id], silent: true });
+        }, 900);
+      }
+    },
+    [authUser, onboardingDone, triggerCloudSync],
+  );
 
   const openSettingsAt = useCallback((section: SettingsSectionId) => {
     setSettingsSection(section);
@@ -963,10 +1178,14 @@ export function App() {
     [handleSelectModel, models],
   );
 
-  const handleUpdateProfile = useCallback(async (next: AccountProfile) => {
-    setProfile(next);
-    await saveAccountProfile(next).catch(() => {});
-  }, []);
+  const handleUpdateProfile = useCallback(
+    async (next: AccountProfile) => {
+      setProfile(next);
+      await saveAccountProfile(next).catch(() => {});
+      void triggerCloudSync({ silent: true });
+    },
+    [triggerCloudSync],
+  );
 
   const handleAddMemory = useCallback(async (text: string, source: 'auto' | 'manual' = 'manual') => {
     const item: MemoryItem = {
@@ -1523,6 +1742,10 @@ export function App() {
       if (screen === 'chat') setScreen('home');
     }
     await deleteConversation(id).catch(() => {});
+    if (authUser?.uid) {
+      recordDeletedThreadId(authUser.uid, id);
+      void deleteThreadFromCloud(authUser, id);
+    }
   };
 
   const handleDeleteAllChats = async () => {
@@ -2020,6 +2243,9 @@ export function App() {
             usage={usage}
             sessions={sessions}
             twoFactor={twoFactor}
+            syncStatus={syncStatus}
+            onSyncNow={() => triggerCloudSync()}
+            onCheckForUpdates={handleCheckForUpdates}
             onUpdateSettings={handleUpdateSettings}
             onUpdateProfile={handleUpdateProfile}
             onAddMemory={(text) => handleAddMemory(text, 'manual')}
@@ -2082,6 +2308,18 @@ export function App() {
               </motion.button>
             )}
           </AnimatePresence>
+
+          <UpdateModal
+            open={updateModalOpen}
+            update={availableUpdate}
+            currentVersion={installedVersionName}
+            onRemindLater={() => {
+              if (availableUpdate?.versionName) {
+                dismissUpdateForLater(availableUpdate.versionName);
+              }
+              setUpdateModalOpen(false);
+            }}
+          />
 
         </PhoneFrame>
       </LayoutGroup>

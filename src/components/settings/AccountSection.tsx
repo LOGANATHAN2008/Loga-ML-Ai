@@ -3,12 +3,15 @@ import {
   AlertTriangle,
   Camera,
   CheckCircle2,
+  Cloud,
   KeyRound,
   LogOut,
+  RefreshCw,
   Trash2,
   User,
 } from 'lucide-react';
 import { AccountProfile, TwoFactorConfig } from '../../types/ember';
+import { CloudSyncStatus } from '../../lib/cloudSync';
 import { generateSaltHex, hashPasswordLocal, verifyTotpCode } from '../../lib/totp';
 import { HoldButton } from '../HoldButton';
 import { UserAvatar } from '../UserAvatar';
@@ -16,6 +19,8 @@ import { UserAvatar } from '../UserAvatar';
 interface AccountSectionProps {
   profile: AccountProfile;
   twoFactor: TwoFactorConfig;
+  syncStatus?: CloudSyncStatus;
+  onSyncNow?: () => Promise<void> | void;
   onUpdateProfile: (next: AccountProfile) => Promise<void> | void;
   onLogout: () => void;
   onDeleteAccount: () => Promise<void> | void;
@@ -56,6 +61,8 @@ function resizeImageToDataUrl(file: File): Promise<string> {
 export const AccountSection: React.FC<AccountSectionProps> = ({
   profile,
   twoFactor,
+  syncStatus,
+  onSyncNow,
   onUpdateProfile,
   onLogout,
   onDeleteAccount,
@@ -435,6 +442,36 @@ export const AccountSection: React.FC<AccountSectionProps> = ({
           {profile.passwordHash ? 'Update password' : 'Set password'}
         </button>
       </form>
+
+      {/* Cloud Chat Sync */}
+      {onSyncNow && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-bg)] p-4">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Cloud className="mt-0.5 h-4 w-4 shrink-0 text-[var(--ember-orange)]" />
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-semibold text-[var(--ember-text)]">
+                Cloud Chat Sync
+              </p>
+              <p className="mt-0.5 text-[12px] text-[var(--ember-text-muted)]">
+                {syncStatus?.state === 'syncing'
+                  ? 'Syncing chats between web and app…'
+                  : syncStatus?.state === 'synced'
+                    ? `Synced${syncStatus.lastSyncedAt ? ` · ${new Date(syncStatus.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}`
+                    : syncStatus?.message || 'Keep chat history synced across website & Android app.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={syncStatus?.state === 'syncing'}
+            onClick={() => void onSyncNow()}
+            className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--ember-pill-bg)] px-4 text-[12.5px] font-semibold text-[var(--ember-text)] hover:brightness-95 disabled:opacity-55"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 text-[var(--ember-orange)] ${syncStatus?.state === 'syncing' ? 'animate-spin' : ''}`} />
+            <span>{syncStatus?.state === 'syncing' ? 'Syncing…' : 'Sync now'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Log Out & Delete Account */}
       <div className="space-y-3 rounded-[20px] border border-white/[0.08] bg-white/[0.03] p-4">

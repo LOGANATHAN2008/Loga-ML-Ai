@@ -1,6 +1,7 @@
 package in.loganathanm.ai;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,10 +25,20 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeBiometricPlugin.class);
         registerPlugin(NativeGoogleAuthPlugin.class);
         registerPlugin(NativeNotificationPlugin.class);
+        registerPlugin(NativeLaunchPlugin.class);
+        registerPlugin(NativeUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
+        NativeLaunchPlugin.handleIntent(getIntent());
         requestRuntimePermissionsIfNeeded();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        NativeLaunchPlugin.handleIntent(intent);
     }
 
     @Override
