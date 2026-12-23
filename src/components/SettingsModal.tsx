@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Database,
   HelpCircle,
+  Info,
   KeyRound,
   Mic,
   Palette,
@@ -42,6 +43,7 @@ import { NotificationsSection } from './settings/NotificationsSection';
 import { PrivacyDataSection } from './settings/PrivacyDataSection';
 import { SecuritySection } from './settings/SecuritySection';
 import { UsageSection } from './settings/UsageSection';
+import { AboutSection } from './settings/AboutSection';
 import { HelpSection } from './settings/HelpSection';
 import { UserAvatar } from './UserAvatar';
 
@@ -183,6 +185,15 @@ const SECTIONS: SectionNavMeta[] = [
     icon: BarChart3,
     badgeClass: 'bg-violet-500/20 text-violet-300',
     group: 'privacy',
+  },
+  {
+    id: 'about',
+    label: 'About',
+    subtitle: 'Loganathan M · Founder & app info',
+    keywords: 'about founder loganathan m loga ml vellore dsu bangalore bca creator bio version',
+    icon: Info,
+    badgeClass: 'bg-blue-500/20 text-blue-500',
+    group: 'support',
   },
   {
     id: 'help',
@@ -432,6 +443,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             onShowSaved={showSavedToast}
           />
         );
+      case 'about':
+        return <AboutSection />;
       case 'help':
         return (
           <HelpSection

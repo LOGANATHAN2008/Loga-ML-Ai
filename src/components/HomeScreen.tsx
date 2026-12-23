@@ -363,11 +363,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     return (
                       <motion.span
                         key={`${word}-${index}`}
-                        initial={{ opacity: 0, y: 16, scale: 0.96, filter: 'blur(10px)' }}
-                        animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+                        initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
                         transition={{
-                          duration: 0.65,
-                          delay: 0.14 + index * 0.09,
+                          duration: 0.42,
+                          delay: 0.08 + index * 0.06,
                           ease: EASE_EMBER,
                         }}
                         className={`inline-block mr-[0.24em] last:mr-0 ${
@@ -390,7 +390,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: EASE_EMBER }}
-              className="ember-hide-on-kb px-4 min-[375px]:px-6 space-y-3"
+              className="px-4 min-[375px]:px-6 space-y-3"
             >
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-[#F07A00]">
@@ -447,7 +447,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.22, ease: EASE_EMBER }}
-              className="ember-hide-on-kb flex min-h-0 flex-1 flex-col pt-1"
+              className="flex min-h-0 flex-1 flex-col pt-1"
             >
               {/* Bold Screen Title */}
               <div className="mb-2.5 flex items-center justify-between px-4 min-[375px]:px-6">
@@ -489,7 +489,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 onScroll={() => {
                   if (!recentsComposerCompact) setRecentsComposerCompact(true);
                 }}
-                className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto px-4 min-[375px]:px-6 pt-1.5 pb-4 [mask-image:linear-gradient(to_bottom,transparent_0px,black_8px,black_calc(100%-12px),transparent_100%)]"
+                className="no-scrollbar min-h-0 flex-1 space-y-3 overflow-y-auto px-4 min-[375px]:px-6 pt-1.5 pb-4"
               >
                 {/* Explore Banner Card */}
                 <motion.button

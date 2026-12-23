@@ -1,4 +1,24 @@
+import { registerPlugin } from '@capacitor/core';
 import { NotificationCategory, NotificationItem, ScreenView } from '../types/ember';
+import { isNativeApp } from './apiConfig';
+
+interface NativeNotificationPluginInterface {
+  getPermissionStatus(): Promise<{ status: BrowserNotifyStatus }>;
+  requestPermission(): Promise<{ status: BrowserNotifyStatus }>;
+  openSettings(): Promise<void>;
+  show(options: {
+    title: string;
+    body: string;
+    tag?: string;
+    threadId?: string;
+    actionView?: string;
+  }): Promise<{ shown: boolean; via?: 'native'; reason?: string }>;
+}
+
+const NativeNotification =
+  registerPlugin<NativeNotificationPluginInterface>('NativeNotification');
+
+let cachedNativeNotifyStatus: BrowserNotifyStatus = 'default';
 
 const STORAGE_PREFIX = 'loga_notifications_v1';
 const MAX_NOTIFICATIONS = 40;
@@ -53,6 +73,7 @@ export type BrowserNotifyStatus =
 
 export function getBrowserNotificationStatus(): BrowserNotifyStatus {
   if (typeof window === 'undefined') return 'unsupported';
+  if (isNativeApp()) return cachedNativeNotifyStatus;
   if (typeof Notification === 'undefined') return 'unsupported';
   if (!window.isSecureContext && Notification.permission !== 'granted') {
     return 'insecure-context';
@@ -60,7 +81,30 @@ export function getBrowserNotificationStatus(): BrowserNotifyStatus {
   return Notification.permission;
 }
 
+export async function getNotificationStatusAsync(): Promise<BrowserNotifyStatus> {
+  if (isNativeApp()) {
+    try {
+      const res = await NativeNotification.getPermissionStatus();
+      cachedNativeNotifyStatus = res.status || 'default';
+      return cachedNativeNotifyStatus;
+    } catch {
+      return cachedNativeNotifyStatus;
+    }
+  }
+  return getBrowserNotificationStatus();
+}
+
+export async function openNativeNotificationSettings(): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await NativeNotification.openSettings();
+  } catch {
+    // Ignore errors
+  }
+}
+
 export async function ensureNotificationServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (isNativeApp()) return null;
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
     return null;
   }
@@ -77,6 +121,15 @@ export async function ensureNotificationServiceWorker(): Promise<ServiceWorkerRe
 }
 
 export async function requestBrowserNotificationPermission(): Promise<BrowserNotifyStatus> {
+  if (isNativeApp()) {
+    try {
+      const res = await NativeNotification.requestPermission();
+      cachedNativeNotifyStatus = res.status || 'denied';
+      return cachedNativeNotifyStatus;
+    } catch {
+      return 'denied';
+    }
+  }
   const status = getBrowserNotificationStatus();
   if (status === 'unsupported' || status === 'insecure-context') {
     return status;
@@ -166,7 +219,24 @@ export async function showOsNotification(opts: {
   threadId?: string;
   actionView?: ScreenView;
   onClick?: () => void;
-}): Promise<{ shown: boolean; via?: 'sw' | 'window'; reason?: string }> {
+}): Promise<{ shown: boolean; via?: 'native' | 'sw' | 'window'; reason?: string }> {
+  if (isNativeApp()) {
+    try {
+      const res = await NativeNotification.show({
+        title: opts.title,
+        body: opts.body,
+        tag: opts.tag || opts.notificationId || `loga-${Date.now()}`,
+        threadId: opts.threadId,
+        actionView: opts.actionView,
+      });
+      return res;
+    } catch (err) {
+      return {
+        shown: false,
+        reason: err instanceof Error ? err.message : 'Native Android notification failed.',
+      };
+    }
+  }
   if (typeof window === 'undefined' || typeof Notification === 'undefined') {
     return { shown: false, reason: 'Browser Notification API unavailable' };
   }

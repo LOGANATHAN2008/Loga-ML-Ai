@@ -439,6 +439,7 @@ export type SettingsSectionId =
   | 'privacy'
   | 'security'
   | 'usage'
+  | 'about'
   | 'help';
 
 export const LANGUAGE_OPTIONS: Array<{ id: PreferredLanguage; label: string; nativeLabel: string }> = [

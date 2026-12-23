@@ -5,7 +5,6 @@ import {
   useReducedMotion,
   useSpring,
 } from 'framer-motion';
-import GlassSurface from './GlassSurface';
 
 export interface LiquidDockItem<T extends string = string> {
   id: T;
@@ -212,25 +211,8 @@ export function LiquidGlassDock<T extends string>({
   };
 
   return (
-    <GlassSurface
-      width="100%"
-      height={56}
-      borderRadius={40}
-      tint="auto"
-      tintOpacity={0.74}
-      frost={14}
-      refraction={1}
-      depth={20}
-      zoom={1}
-      dispersion={0}
-      shine={1}
-      lightAngle={315}
-      shadow={0.5}
-      saturation={1.1}
-      brightness={1}
-      elasticity={0.7}
-      followPointer
-      className={`mx-auto max-w-[320px] select-none touch-none ${className}`}
+    <div
+      className={`ember-liquid-dock relative mx-auto h-[56px] w-full max-w-[320px] rounded-[40px] select-none touch-none ${className}`}
     >
       <nav
         ref={trackRef}
@@ -241,7 +223,7 @@ export function LiquidGlassDock<T extends string>({
         onPointerCancel={(e) => finishPointer(e, true)}
         className="relative flex h-full w-full items-center p-1 select-none touch-none"
       >
-        {/* Draggable Optical Liquid Glass Droplet Lens powered by GlassSurface */}
+        {/* GPU-composited sliding glass droplet pill (no nested backdrop-filter) */}
         <motion.div
           aria-hidden="true"
           style={{
@@ -252,30 +234,15 @@ export function LiquidGlassDock<T extends string>({
             reduce
               ? undefined
               : {
-                  scaleX: isDragging ? 1.12 : 1,
-                  scaleY: isDragging ? 1.15 : 1,
+                  scaleX: isDragging ? 1.08 : 1,
+                  scaleY: isDragging ? 1.08 : 1,
                 }
           }
           transition={{ type: 'spring', stiffness: 460, damping: 28 }}
-          className="pointer-events-none absolute top-1 bottom-1 left-1"
-        >
-          <GlassSurface
-            width="100%"
-            height="100%"
-            borderRadius={32}
-            tint="auto"
-            tintOpacity={isDragging ? 0.92 : 0.84}
-            frost={10}
-            refraction={1.2}
-            depth={22}
-            dispersion={isDragging ? 0.45 : 0.2}
-            shine={1.25}
-            lightAngle={315}
-            shadow={0.42}
-            saturation={1.18}
-            elasticity={1}
-          />
-        </motion.div>
+          className={`ember-liquid-lens pointer-events-none absolute top-1 bottom-1 left-1 rounded-[32px] will-change-transform ${
+            isDragging ? 'is-dragging' : ''
+          }`}
+        />
 
         {items.map((item) => {
           const active = item.id === value;
@@ -306,6 +273,6 @@ export function LiquidGlassDock<T extends string>({
           );
         })}
       </nav>
-    </GlassSurface>
+    </div>
   );
 }

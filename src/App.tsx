@@ -78,9 +78,11 @@ import {
   streamChatReply,
 } from './lib/chatStream';
 import { speakText, stopSpeaking, unlockSpeechSynthesis } from './lib/speech';
+import { isNativeApp } from './lib/apiConfig';
 import {
   createNotificationItem,
   ensureNotificationServiceWorker,
+  getNotificationStatusAsync,
   loadNotifications,
   playNotificationChime,
   playWakeChime,
@@ -847,6 +849,70 @@ export function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, [authUser?.uid, performLocalLogout]);
 
+  // Detect mobile soft keyboard opening & hide bottom navigation bar smoothly
+  useEffect(() => {
+    const root = document.documentElement;
+    let baselineHeight = window.visualViewport?.height || window.innerHeight;
+    let blurTimer: number | null = null;
+
+    const isEditable = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+    };
+
+    const isMobileLike = () => window.innerWidth < 1024 || isNativeApp();
+
+    const syncKbState = (forceFocused?: boolean) => {
+      if (!isMobileLike()) {
+        root.removeAttribute('data-kb-open');
+        return;
+      }
+      const vvHeight = window.visualViewport?.height || window.innerHeight;
+      if (vvHeight > baselineHeight) baselineHeight = vvHeight;
+      const shrunk = baselineHeight - vvHeight > 110;
+      const focused =
+        forceFocused !== undefined ? forceFocused : isEditable(document.activeElement);
+      if (focused || shrunk) {
+        root.setAttribute('data-kb-open', 'true');
+      } else {
+        root.removeAttribute('data-kb-open');
+      }
+    };
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isEditable(e.target)) return;
+      if (blurTimer) {
+        window.clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+      syncKbState(true);
+    };
+
+    const onFocusOut = () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        syncKbState(isEditable(document.activeElement));
+      }, 90);
+    };
+
+    const onViewportChange = () => syncKbState();
+
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    window.addEventListener('resize', onViewportChange);
+    window.visualViewport?.addEventListener('resize', onViewportChange);
+
+    return () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+      window.removeEventListener('resize', onViewportChange);
+      window.visualViewport?.removeEventListener('resize', onViewportChange);
+      root.removeAttribute('data-kb-open');
+    };
+  }, []);
+
   // Global keyboard shortcuts: Ctrl/Cmd+K (search chats) & Ctrl/Cmd+, (Settings)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -1310,13 +1376,17 @@ export function App() {
         setVoicePhase('thinking');
       }
 
-      // Ask browser notification permission once on user send gesture if not yet decided
+      // Ask OS notification permission once on user send gesture if not yet decided
       if (
-        (settings.notifyResponses ?? (settings.notifyLongReply ? 'smart' : 'off')) !== 'off' &&
-        typeof Notification !== 'undefined' &&
-        Notification.permission === 'default'
+        (settings.notifyResponses ?? (settings.notifyLongReply ? 'smart' : 'off')) !== 'off'
       ) {
-        void requestBrowserNotificationPermission();
+        if (isNativeApp()) {
+          void getNotificationStatusAsync().then((st) => {
+            if (st === 'default') void requestBrowserNotificationPermission();
+          });
+        } else if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          void requestBrowserNotificationPermission();
+        }
       }
 
       await executeAssistantTurn(targetThread, assistantMsgId, {

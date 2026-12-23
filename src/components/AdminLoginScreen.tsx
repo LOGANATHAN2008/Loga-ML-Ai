@@ -348,7 +348,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({
       key="admin-cosmic-login"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 0.985, filter: 'blur(12px)' }}
+      exit={{ opacity: 0, scale: 0.985 }}
       transition={{ duration: 0.36, ease: EASE_COSMIC }}
       className="cosmic-login-bg no-scrollbar relative z-20 flex h-dvh w-full flex-col justify-center gap-2 overflow-x-hidden overflow-y-auto px-3.5 pt-[calc(var(--safe-top)+8px)] pb-[calc(var(--safe-bottom)+10px)] lg:px-8 lg:py-4"
     >

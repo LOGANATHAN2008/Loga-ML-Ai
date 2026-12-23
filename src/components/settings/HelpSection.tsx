@@ -215,10 +215,10 @@ export const HelpSection: React.FC<HelpSectionProps> = ({
       </div>
 
       {/* App Version */}
-      <div className="flex items-center justify-between rounded-[16px] border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-[12.5px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-white/[0.08] bg-white/[0.02] px-4 py-3 text-[12.5px]">
         <span className="inline-flex items-center gap-2 text-[#F7EFEA]/65">
           <Info className="h-4 w-4 text-[#F07A00]" />
-          <span>App version</span>
+          <span>Created by Loganathan M · Loga ML Founder</span>
         </span>
         <span className="font-medium text-[#F7EFEA] tabular-nums">Loga ML Ai v{appVersion}</span>
       </div>

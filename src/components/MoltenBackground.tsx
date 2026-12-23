@@ -136,8 +136,7 @@ export const MoltenBackground: React.FC<MoltenBackgroundProps> = ({
         transition={{ duration: 0.9, ease: EASE_EMBER }}
         style={{
           background:
-            'radial-gradient(ellipse at 50% 26%, rgba(247, 142, 24, 0.52) 0%, rgba(240, 122, 0, 0.34) 30%, rgba(201, 56, 0, 0.14) 58%, rgba(122, 6, 0, 0) 80%)',
-          filter: 'blur(44px)',
+            'radial-gradient(ellipse at 50% 26%, rgba(247, 142, 24, 0.5) 0%, rgba(240, 122, 0, 0.3) 34%, rgba(201, 56, 0, 0.1) 62%, rgba(122, 6, 0, 0) 86%)',
         }}
       />
 
@@ -166,16 +165,14 @@ export const MoltenBackground: React.FC<MoltenBackgroundProps> = ({
           className="ember-plume-1 absolute -bottom-[20%] -left-[24%] w-[108%] h-[74%] rounded-full"
           style={{
             background:
-              'radial-gradient(ellipse at 50% 48%, rgba(5, 0, 0, 0.96) 0%, rgba(5, 0, 0, 0.78) 38%, rgba(18, 2, 0, 0.38) 60%, rgba(5, 0, 0, 0) 78%)',
-            filter: 'blur(48px)',
+              'radial-gradient(ellipse at 50% 48%, rgba(5, 0, 0, 0.94) 0%, rgba(5, 0, 0, 0.72) 40%, rgba(18, 2, 0, 0.28) 66%, rgba(5, 0, 0, 0) 86%)',
           }}
         />
         <div
           className="ember-plume-2 absolute -bottom-[16%] -right-[26%] w-[112%] h-[78%] rounded-full"
           style={{
             background:
-              'radial-gradient(ellipse at 50% 46%, rgba(5, 0, 0, 0.98) 0%, rgba(12, 1, 0, 0.8) 42%, rgba(28, 3, 0, 0.35) 64%, rgba(5, 0, 0, 0) 80%)',
-            filter: 'blur(52px)',
+              'radial-gradient(ellipse at 50% 46%, rgba(5, 0, 0, 0.95) 0%, rgba(12, 1, 0, 0.74) 44%, rgba(28, 3, 0, 0.28) 68%, rgba(5, 0, 0, 0) 86%)',
           }}
         />
       </motion.div>
@@ -191,8 +188,7 @@ export const MoltenBackground: React.FC<MoltenBackgroundProps> = ({
         transition={{ duration: 0.85, ease: EASE_EMBER }}
         style={{
           background:
-            'radial-gradient(ellipse at 50% 54%, #050000 0%, rgba(5, 0, 0, 0.94) 44%, rgba(12, 1, 0, 0.65) 68%, rgba(5, 0, 0, 0) 88%)',
-          filter: 'blur(36px)',
+            'radial-gradient(ellipse at 50% 54%, #050000 0%, rgba(5, 0, 0, 0.9) 46%, rgba(12, 1, 0, 0.52) 72%, rgba(5, 0, 0, 0) 92%)',
         }}
       />
 

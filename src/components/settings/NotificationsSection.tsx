@@ -12,10 +12,13 @@ import { AppSettings, ResponseNotifyMode } from '../../types/ember';
 import {
   BrowserNotifyStatus,
   getBrowserNotificationStatus,
+  getNotificationStatusAsync,
+  openNativeNotificationSettings,
   playNotificationChime,
   requestBrowserNotificationPermission,
   showOsNotification,
 } from '../../lib/notifications';
+import { isNativeApp } from '../../lib/apiConfig';
 import { SwitchToggle } from '../SwitchToggle';
 
 interface NotificationsSectionProps {
@@ -29,13 +32,20 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
   onUpdateSettings,
   onShowSaved,
 }) => {
+  const nativeApp = isNativeApp();
   const [permission, setPermission] = useState<BrowserNotifyStatus>(() =>
     getBrowserNotificationStatus(),
   );
   const [inlineError, setInlineError] = useState<string | null>(null);
 
   useEffect(() => {
-    setPermission(getBrowserNotificationStatus());
+    let active = true;
+    void getNotificationStatusAsync().then((status) => {
+      if (active) setPermission(status);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const responseMode: ResponseNotifyMode =
@@ -44,13 +54,16 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
   const handleToggleBrowserPush = async (next: boolean) => {
     setInlineError(null);
     if (!next) {
-      onUpdateSettings({ notifyBrowserPush: false }, 'Browser popups off');
+      onUpdateSettings({ notifyBrowserPush: false }, nativeApp ? 'Device alerts off' : 'Browser popups off');
       return;
     }
     const result = await requestBrowserNotificationPermission();
     setPermission(result);
     if (result === 'granted') {
-      onUpdateSettings({ notifyBrowserPush: true }, 'Browser notifications enabled');
+      onUpdateSettings(
+        { notifyBrowserPush: true },
+        nativeApp ? 'Android notifications enabled' : 'Browser notifications enabled',
+      );
       return;
     }
     if (result === 'insecure-context') {
@@ -59,11 +72,13 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
       );
     } else if (result === 'denied') {
       setInlineError(
-        'Notifications are blocked in browser site settings. In-app notifications remain active.',
+        nativeApp
+          ? 'Notifications are blocked in Android App Settings. Tap "Open App Settings" below to enable them.'
+          : 'Notifications are blocked in browser site settings. In-app notifications remain active.',
       );
     } else if (result === 'unsupported') {
       setInlineError(
-        'Browser push popups are unavailable on this device. In-app bell alerts stay enabled.',
+        'Device notifications are unavailable in this environment. In-app bell alerts stay enabled.',
       );
     }
     onUpdateSettings({ notifyBrowserPush: false });
@@ -78,9 +93,15 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
       tag: 'loga-test-notification',
     });
     if (res.shown) {
-      onShowSaved(`Test alert sent (${res.via === 'sw' ? 'Service Worker' : 'Browser'})`);
+      const viaLabel =
+        res.via === 'native' ? 'Android' : res.via === 'sw' ? 'Service Worker' : 'Browser';
+      onShowSaved(`Test alert sent (${viaLabel})`);
+    } else if (nativeApp && permission !== 'granted') {
+      setInlineError(
+        'Enable device notifications first to see Android notification bar alerts.',
+      );
     } else {
-      onShowSaved('In-app notification ready (enable browser push for OS popups)');
+      onShowSaved('In-app notification ready (enable notifications for OS popups)');
     }
   };
 
@@ -196,15 +217,17 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
         </div>
       </div>
 
-      {/* Browser OS Push Permission */}
+      {/* Device / Browser OS Push Permission */}
       <div className="rounded-[20px] border border-[var(--ember-glass-border)] bg-[var(--ember-surface-bg)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-[13.5px] font-semibold text-[var(--ember-text)]">
-              Browser push popups
+              {nativeApp ? 'Device notifications' : 'Browser push popups'}
             </p>
             <p className="text-[11.5px] text-[var(--ember-text-muted)]">
-              Show native OS alerts via Service Worker when tab is in background.
+              {nativeApp
+                ? 'Show real Android notification bar alerts for replies and tasks.'
+                : 'Show native OS alerts via Service Worker when tab is in background.'}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -212,8 +235,8 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
               {statusBadge.label}
             </span>
             <SwitchToggle
-              checked={Boolean(settings.notifyBrowserPush) && permission === 'granted'}
-              ariaLabel="Toggle browser push popups"
+              checked={permission === 'granted' && settings.notifyBrowserPush !== false}
+              ariaLabel={nativeApp ? 'Toggle device notifications' : 'Toggle browser push popups'}
               onChange={(checked) => void handleToggleBrowserPush(checked)}
             />
           </div>
@@ -227,7 +250,18 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
               className="ember-on-accent inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--ember-orange)] px-4 text-[12.5px] font-semibold text-white"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Enable OS popups</span>
+              <span>{nativeApp ? 'Enable notifications' : 'Enable OS popups'}</span>
+            </button>
+          )}
+
+          {nativeApp && permission === 'denied' && (
+            <button
+              type="button"
+              onClick={() => void openNativeNotificationSettings()}
+              className="ember-on-accent inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--ember-orange)] px-4 text-[12.5px] font-semibold text-white"
+            >
+              <Bell className="h-3.5 w-3.5" />
+              <span>Open App Settings</span>
             </button>
           )}
 
@@ -243,9 +277,10 @@ export const NotificationsSection: React.FC<NotificationsSectionProps> = ({
           <button
             type="button"
             onClick={() => {
-              const p = getBrowserNotificationStatus();
-              setPermission(p);
-              if (p === 'granted') setInlineError(null);
+              void getNotificationStatusAsync().then((p) => {
+                setPermission(p);
+                if (p === 'granted') setInlineError(null);
+              });
             }}
             className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--ember-pill-bg)] px-3.5 text-[12px] font-medium text-[var(--ember-text-muted)] hover:text-[var(--ember-text)]"
           >

@@ -38,6 +38,20 @@
   body {
     font-size: var(--ember-body-size);
     line-height: 1.5;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  pre,
+  code,
+  .selectable-text {
+    user-select: text;
+    -webkit-user-select: text;
+    -webkit-touch-callout: default;
   }
 
   button,
@@ -244,6 +258,51 @@ html[data-theme='light'] .ember-liquid-lens {
     inset 0 1px 1px rgba(255, 255, 255, 1),
     inset 0 -1px 2px rgba(37, 99, 235, 0.22),
     0 4px 14px rgba(37, 99, 235, 0.16);
+}
+
+/* Hide mobile bottom navigation bar immediately when soft keyboard opens */
+html[data-kb-open='true'] .ember-hide-on-kb {
+  display: none !important;
+}
+
+/* Native Android / touch performance tier: eliminate costly nested backdrop-blur & blend stalls */
+html[data-native='true'] .ember-glass,
+html[data-native='true'] .ember-liquid-dock,
+html[data-native='true'] .ember-liquid-lens,
+html[data-native='true'] .backdrop-blur-sm,
+html[data-native='true'] .backdrop-blur-md,
+html[data-native='true'] .backdrop-blur-xl,
+html[data-native='true'] .backdrop-blur-2xl,
+html[data-native='true'] [class*='backdrop-blur-'] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-native='true'] .ember-grain,
+html[data-native='true'] .ember-plume-1,
+html[data-native='true'] .ember-plume-2,
+html[data-native='true'] .cosmic-stars {
+  animation: none !important;
+}
+
+html[data-native='true'] .ember-grain {
+  display: none !important;
+}
+
+html[data-native='true'] .ember-headline-accent {
+  animation: none !important;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .ember-glass,
+  .ember-liquid-dock,
+  .ember-liquid-lens {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .ember-grain {
+    display: none !important;
+  }
 }
 
 /* Compact mobile virtual keyboard resilience */

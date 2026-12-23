@@ -174,9 +174,14 @@ export const GlassSurface: React.FC<GlassSurfaceProps> = ({
     return `color-mix(in srgb, ${tint} ${Math.round(alpha * 100)}%, transparent)`;
   }, [autoDark, tint, tintOpacity]);
 
+  const [isNative] = useState<boolean>(() => {
+    if (typeof document === 'undefined') return false;
+    return document.documentElement.getAttribute('data-native') === 'true';
+  });
+
   const isSvgShaped = Boolean(shape);
   const radiusCss = isSvgShaped ? '0px' : `${borderRadius}px`;
-  const effectiveBlur = Math.min(16, Math.max(0, frost));
+  const effectiveBlur = isNative ? 0 : Math.min(16, Math.max(0, frost));
   const shadowAlpha = Math.max(0, Math.min(1, shadow));
   const bevelStrength = Math.min(1, (refraction * depth) / 28);
 
