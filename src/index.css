@@ -260,6 +260,103 @@ html[data-theme='light'] .ember-liquid-lens {
     0 4px 14px rgba(37, 99, 235, 0.16);
 }
 
+/* Subtle winter snow cap & GPU-composited gentle snowfall above PromptBar */
+html[data-snow='off'] .ember-snow-cap {
+  display: none !important;
+}
+
+@keyframes ember-snowfall {
+  0% {
+    transform: translate3d(0, -6px, 0);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate3d(var(--sf-drift, 5px), 52px, 0);
+    opacity: 0;
+  }
+}
+
+.ember-snowflake {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #ffffff 0%, #dbeafe 72%, rgba(191, 219, 254, 0) 100%);
+  box-shadow: 0 0 4px rgba(186, 230, 253, 0.75);
+  animation: ember-snowfall linear infinite;
+  will-change: transform, opacity;
+}
+
+.ember-snow-bank {
+  filter: drop-shadow(0 -1px 2px rgba(186, 230, 253, 0.25))
+    drop-shadow(0 1px 1px rgba(15, 23, 42, 0.28));
+}
+
+.ember-snow-highlight {
+  stroke: rgba(255, 255, 255, 0.94);
+}
+
+.ember-snow-base-lip {
+  stroke: rgba(147, 197, 253, 0.25);
+}
+
+.ember-frost-lines {
+  stroke: rgba(224, 242, 254, 0.34);
+}
+
+.ember-frost-dots {
+  fill: rgba(240, 249, 255, 0.5);
+}
+
+/* Light theme (White & Blue): add delicate icy-blue edge so snow reads crisply on bright canvas */
+html[data-theme='light'] .ember-snowflake {
+  background: radial-gradient(circle, #ffffff 0%, #93c5fd 65%, rgba(147, 197, 253, 0) 100%);
+  box-shadow: 0 0 3px rgba(59, 130, 246, 0.5);
+}
+
+html[data-theme='light'] .ember-snow-bank {
+  filter: drop-shadow(0 -1px 0 rgba(147, 197, 253, 0.85))
+    drop-shadow(0 1px 1px rgba(59, 130, 246, 0.14));
+}
+
+html[data-theme='light'] .ember-snow-highlight {
+  stroke: rgba(255, 255, 255, 0.98);
+}
+
+html[data-theme='light'] .ember-snow-base-lip {
+  stroke: rgba(96, 165, 250, 0.28);
+}
+
+html[data-theme='light'] .ember-frost-lines {
+  stroke: rgba(96, 165, 250, 0.28);
+}
+
+html[data-theme='light'] .ember-frost-dots {
+  fill: rgba(59, 130, 246, 0.28);
+}
+
+/* Native Android: zero drop-shadow filter overhead for silky 60-120fps scrolling */
+html[data-native='true'] .ember-snow-bank {
+  filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ember-snowflake {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+}
+
+html[data-reduce-motion='true'] .ember-snowflake {
+  animation: none !important;
+  opacity: 0 !important;
+}
+
 /* Hide mobile bottom navigation bar immediately when soft keyboard opens */
 html[data-kb-open='true'] .ember-hide-on-kb {
   display: none !important;

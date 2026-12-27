@@ -730,6 +730,7 @@ export interface AppSettings {
   theme: ThemeMode;
   fontSize: FontSizeOption;
   reduceMotion: boolean;
+  winterSnow?: boolean;
   customInstructions: string;
   responseStyle: ResponseStyle;
   language: PreferredLanguage;
@@ -760,6 +761,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'light',
   fontSize: 'medium',
   reduceMotion: false,
+  winterSnow: true,
   customInstructions: '',
   responseStyle: 'balanced',
   language: 'en',

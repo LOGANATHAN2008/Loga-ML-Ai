@@ -137,6 +137,26 @@ export const AppearanceSection: React.FC<AppearanceSectionProps> = ({
         </div>
       </div>
 
+      {/* Winter Snow Cap */}
+      <div className="flex items-center justify-between gap-4 rounded-[20px] border border-white/[0.08] bg-white/[0.03] p-4">
+        <div>
+          <p className="text-[13.5px] font-medium text-[#F7EFEA]">Winter snow cap</p>
+          <p className="mt-0.5 text-[12px] text-[#F7EFEA]/50">
+            Shows a frosted snow ridge, corner frost, and gentle flakes on the prompt box.
+          </p>
+        </div>
+        <SwitchToggle
+          checked={settings.winterSnow !== false}
+          ariaLabel="Winter snow cap"
+          onChange={(checked) =>
+            onUpdateSettings(
+              { winterSnow: checked },
+              checked ? 'Winter snow enabled' : 'Winter snow hidden',
+            )
+          }
+        />
+      </div>
+
       {/* Reduce Motion */}
       <div className="flex items-center justify-between gap-4 rounded-[20px] border border-white/[0.08] bg-white/[0.03] p-4">
         <div>

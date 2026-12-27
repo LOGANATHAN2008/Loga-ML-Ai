@@ -351,13 +351,14 @@ export function App() {
   const activeThread = threads.find((t) => t.id === activeThreadId) ?? null;
   const activeMessages = activeThread?.messages ?? [];
 
-  // Apply live Theme, Font Size, and Reduce Motion to root <html> element
+  // Apply live Theme, Font Size, Reduce Motion, and Winter Snow to root <html> element
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', settings.theme);
     root.setAttribute('data-font-size', settings.fontSize);
     root.setAttribute('data-reduce-motion', String(settings.reduceMotion));
-  }, [settings.theme, settings.fontSize, settings.reduceMotion]);
+    root.setAttribute('data-snow', settings.winterSnow === false ? 'off' : 'on');
+  }, [settings.theme, settings.fontSize, settings.reduceMotion, settings.winterSnow]);
 
   const handleSelectModel = useCallback((id: string) => {
     setSelectedModelId(id);

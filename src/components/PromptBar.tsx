@@ -45,6 +45,7 @@ import {
   ProviderId,
 } from '../types/ember';
 import { AttachmentStrip } from './AttachmentPreview';
+import { SnowCapOverlay } from './SnowCapOverlay';
 import { PluginBrandIcon } from './settings/PluginsSection';
 import { processSelectedFiles } from '../lib/attachments';
 import { useInlineDictation } from '../hooks/useInlineDictation';
@@ -1331,6 +1332,7 @@ export const PromptBar: React.FC<PromptBarProps> = ({
         } backdrop-blur-[14px] has-[textarea:focus-visible]:outline has-[textarea:focus-visible]:outline-1 has-[textarea:focus-visible]:outline-white/[0.14] has-[textarea:focus-visible]:-outline-offset-1`}
       >
         {/* WebGL2 Max-Effort Caustic Bottom Glow Shader */}
+        <SnowCapOverlay compact={isCompactView} />
         <canvas
           ref={lightRef}
           width={896}
